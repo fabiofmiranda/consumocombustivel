@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ConsumoCombustível - Calcule sua Eficiência</title>
+  <meta name="description" content="Acompanhe o consumo e a eficiência do combustível do seu veículo com nossa calculadora fácil de usar. Salve viagens, veja histórico e analise sua eficiência.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-content">
+      <div class="logo">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8m16 0l-6-6-6 6m16 0h-4v4h4m-8-4v4h4v-4h-4Z"/>
+        </svg>
+        <h1>ConsumoCombustível</h1>
+      </div>
+      <p class="subtitle">Acompanhe a eficiência do seu veículo</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs">
+      <button class="tab active" data-tab="calculator">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        Calculadora
+      </button>
+      <button class="tab" data-tab="history">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>
+        </svg>
+        Histórico
+      </button>
+      <button class="tab" data-tab="stats">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 20V10m-6 10V4M6 20v-6"/>
+        </svg>
+        Estatísticas
+      </button>
+    </nav>
+
+    <div id="calculator" class="tab-content active">
+      <div class="card">
+        <h2>Calculadora de Consumo</h2>
+        <form id="calculatorForm">
+          <div class="form-group">
+            <label for="distance">Distância</label>
+            <div class="input-group">
+              <input type="number" id="distance" min="0.1" step="0.1" required>
+              <select id="distanceUnit">
+                <option value="km">km</option>
+                <option value="miles">milhas</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="fuel">Combustível</label>
+            <div class="input-group">
+              <input type="number" id="fuel" min="0.1" step="0.1" required>
+              <select id="fuelUnit">
+                <option value="liters">litros</option>
+                <option value="gallons">galões</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="fuelPrice">Preço do Combustível (opcional)</label>
+            <div class="input-group">
+              <span class="currency">R$</span>
+              <input type="number" id="fuelPrice" min="0" step="0.01">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="vehicleName">Nome do Veículo (opcional)</label>
+            <input type="text" id="vehicleName">
+          </div>
+
+          <div class="form-group">
+            <label for="notes">Observações (opcional)</label>
+            <textarea id="notes" rows="2"></textarea>
+          </div>
+
+          <div class="button-group">
+            <button type="submit" class="btn primary">Calcular</button>
+            <button type="reset" class="btn">Limpar</button>
+          </div>
+        </form>
+
+        <div id="result" class="result hidden">
+          <h3>Resultados</h3>
+          <div class="result-item">
+            <span>Consumo:</span>
+            <span id="consumptionResult"></span>
+          </div>
+          <div class="result-item" id="costResult">
+            <span>Custo da Viagem:</span>
+            <span></span>
+          </div>
+          <div class="result-item">
+            <span>Eficiência:</span>
+            <span id="efficiencyResult"></span>
+          </div>
+          <button class="btn primary full" id="saveTrip">Salvar Viagem</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="history" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h2>Histórico de Viagens</h2>
+          <button class="btn danger small" id="clearHistory">Limpar Tudo</button>
+        </div>
+        <div id="tripsList" class="trips-list"></div>
+      </div>
+    </div>
+
+    <div id="stats" class="tab-content">
+      <div class="card">
+        <h2>Estatísticas</h2>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <h3>Distância Total</h3>
+            <p id="totalDistance">0 km</p>
+          </div>
+          <div class="stat-card">
+            <h3>Combustível Total</h3>
+            <p id="totalFuel">0 L</p>
+          </div>
+          <div class="stat-card">
+            <h3>Melhor Consumo</h3>
+            <p id="bestConsumption">0 L/100km</p>
+          </div>
+          <div class="stat-card">
+            <h3>Pior Consumo</h3>
+            <p id="worstConsumption">0 L/100km</p>
+          </div>
+          <div class="stat-card full">
+            <h3>Consumo Médio</h3>
+            <p id="avgConsumption">0 L/100km</p>
+          </div>
+          <div class="stat-card full" id="totalCostCard">
+            <h3>Custo Total</h3>
+            <p id="totalCost">R$ 0,00</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h3>ConsumoCombustível</h3>
+          <p>Acompanhe o consumo e a eficiência do combustível do seu veículo.
+             Tome decisões informadas com base nos seus dados de direção.</p>
+        </div>
+        <div>
+          <h3>Recursos</h3>
+          <ul>
+            <li><a href="#">Dicas de Economia</a></li>
+            <li><a href="#">Entendendo o Consumo</a></li>
+            <li><a href="#">Guia de Direção Econômica</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Conecte-se</h3>
+          <a href="https://github.com" target="_blank" rel="noopener noreferrer" class="github-link">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+            </svg>
+            GitHub
+          </a>
+          <p class="copyright">© <span id="year"></span> ConsumoCombustível. Todos os direitos reservados.</p>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
