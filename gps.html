@@ -437,30 +437,31 @@ window.addEventListener('error',function(ev){
   }
   function geocode(q){
     var bias=state.userPos?{lat:state.userPos[1],lng:state.userPos[0]}:{lat:-21.2259,lng:-43.7736};
-    var nom='https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=br&viewbox='+
-      (bias.lng-1.5)+','+(bias.lat+1.5)+','+(bias.lng+1.5)+','+(bias.lat-1.5)+'&q='+encodeURIComponent(q);
-    return fetchJSON(nom,4000).then(function(items){
-      if(!items||!items.length) throw new Error('vazio');
-      return items.map(function(it){
-        return {lng:parseFloat(it.lon),lat:parseFloat(it.lat),label:it.display_name,
-                short:it.display_name.split(',').slice(0,2).join(',')};
+    /* Photon primeiro: completa melhor enquanto digita ("barb" -> Barbacena).
+       Sem lang=pt (não suportado); formato GeoJSON conferido. */
+    var url='https://photon.komoot.io/api/?q='+encodeURIComponent(q)+
+      '&limit=8&lat='+bias.lat+'&lon='+bias.lng;
+    return fetchJSON(url,5000).then(function(data){
+      var feats=(data&&data.features)||[];
+      var items=feats.filter(function(f){
+        return f.properties&&f.properties.countrycode==='BR'&&f.geometry&&f.geometry.coordinates;
+      }).map(function(f){
+        var pr=f.properties;
+        var parts=[pr.name,pr.city&&pr.city!==pr.name?pr.city:null,pr.state,pr.country].filter(Boolean);
+        return {lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],
+                label:parts.join(', '),short:parts.slice(0,2).join(', ')};
       });
+      if(!items.length) throw new Error('vazio');
+      return items.slice(0,6);
     }).catch(function(){
-      /* Photon: sem lang=pt (não suportado); formato GeoJSON conferido. */
-      var url='https://photon.komoot.io/api/?q='+encodeURIComponent(q)+
-        '&limit=8&lat='+bias.lat+'&lon='+bias.lng;
-      return fetchJSON(url,6000).then(function(data){
-        var feats=(data&&data.features)||[];
-        var items=feats.filter(function(f){
-          return f.properties&&f.properties.countrycode==='BR'&&f.geometry&&f.geometry.coordinates;
-        }).map(function(f){
-          var pr=f.properties;
-          var parts=[pr.name,pr.city&&pr.city!==pr.name?pr.city:null,pr.state,pr.country].filter(Boolean);
-          return {lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],
-                  label:parts.join(', '),short:parts.slice(0,2).join(', ')};
+      var nom='https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=br&viewbox='+
+        (bias.lng-1.5)+','+(bias.lat+1.5)+','+(bias.lng+1.5)+','+(bias.lat-1.5)+'&q='+encodeURIComponent(q);
+      return fetchJSON(nom,5000).then(function(items){
+        if(!items||!items.length) throw new Error('vazio');
+        return items.map(function(it){
+          return {lng:parseFloat(it.lon),lat:parseFloat(it.lat),label:it.display_name,
+                  short:it.display_name.split(',').slice(0,2).join(',')};
         });
-        if(!items.length) throw new Error('vazio');
-        return items.slice(0,6);
       });
     });
   }
