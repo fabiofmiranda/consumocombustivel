@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>GPS 3D — Rota com custo da viagem | ConsumoCombustível</title>
+<meta name="description" content="Protótipo de GPS com mapa 3D, rota, postos no caminho e o custo da viagem em litros e reais, pelo consumo do seu carro.">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b1220; --panel:rgba(16,26,46,.94); --border:#22304f;
+    --text:#e8eef7; --muted:#93a4bd; --accent:#22c55e; --amber:#f59e0b; --red:#ef4444;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  #map{position:fixed;inset:0}
+  .maplibregl-ctrl-attrib{font-size:10px}
+  .panel{
+    position:fixed;left:50%;transform:translateX(-50%);z-index:10;
+    width:min(560px,calc(100% - 1rem));
+    background:var(--panel);border:1px solid var(--border);border-radius:16px;
+    box-shadow:0 12px 34px rgba(0,0,0,.5);backdrop-filter:blur(8px);
+  }
+  #topPanel{top:.5rem;padding:.7rem .8rem}
+  .title-row{display:flex;align-items:center;gap:.6rem;margin-bottom:.55rem}
+  .title-row h1{font-size:1.05rem;font-weight:800;flex:1}
+  .title-row h1 span{color:var(--amber)}
+  .back{color:var(--accent);text-decoration:none;font-weight:700;font-size:.85rem;white-space:nowrap}
+  .search-row{display:flex;gap:.45rem;margin-bottom:.45rem;position:relative}
+  .search-row:last-child{margin-bottom:0}
+  .dot{align-self:center;width:12px;height:12px;border-radius:50%;flex:none}
+  .dot.origin{background:var(--accent)} .dot.dest{background:var(--amber);border-radius:3px}
+  .search-box{flex:1;position:relative}
+  input[type="text"],input[type="number"]{
+    width:100%;font:inherit;font-size:16px;color:var(--text);
+    background:#0d1628;border:1px solid var(--border);border-radius:11px;padding:.62rem .75rem;
+  }
+  input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,197,94,.22)}
+  .results{
+    position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;list-style:none;
+    background:#101a2e;border:1px solid var(--border);border-radius:11px;overflow:hidden;
+    box-shadow:0 12px 30px rgba(0,0,0,.55);max-height:46vh;overflow-y:auto;
+  }
+  .results li{padding:.65rem .8rem;cursor:pointer;font-size:.92rem;border-bottom:1px solid #1a2742}
+  .results li:last-child{border-bottom:0}
+  .results li:hover,.results li:active{background:#1a2742}
+  .results .empty{color:var(--muted);cursor:default}
+  #nextManeuver{
+    position:fixed;top:calc(.5rem + var(--topH,150px));left:50%;transform:translateX(-50%);z-index:9;
+    width:min(560px,calc(100% - 1rem));display:none;
+    background:rgba(20,83,45,.95);border:1px solid #22c55e;border-radius:14px;
+    padding:.6rem .9rem;font-weight:700;font-size:1rem;box-shadow:0 10px 28px rgba(0,0,0,.5);
+  }
+  #nextManeuver small{display:block;font-weight:500;color:#bbf7d0;font-size:.82rem}
+  #bottomPanel{bottom:.5rem;padding:.7rem .8rem;max-height:52vh;overflow-y:auto}
+  .inputs{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-bottom:.55rem}
+  .inputs label{font-size:.72rem;color:var(--muted);font-weight:600;display:block;margin-bottom:.25rem}
+  .inputs input{padding:.5rem .55rem;text-align:center}
+  .btn-row{display:flex;gap:.5rem;flex-wrap:wrap}
+  .btn{
+    font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--border);border-radius:12px;
+    background:#1a2742;color:var(--text);padding:.72rem .8rem;flex:1 1 auto;min-height:48px;
+    transition:filter .15s,transform .1s;
+  }
+  .btn:hover{filter:brightness(1.18)} .btn:active{transform:scale(.97)}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),#16a34a);color:#04150a;border:0;flex:2 1 40%}
+  .btn.on{background:linear-gradient(135deg,var(--amber),#d97706);color:#1a1002;border:0}
+  .btn:disabled{opacity:.55;cursor:wait}
+  #summary{display:none;margin-top:.65rem;border-top:1px dashed var(--border);padding-top:.6rem}
+  .sum-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;text-align:center}
+  .sum-item{background:#0d1628;border:1px solid var(--border);border-radius:11px;padding:.5rem .3rem}
+  .sum-item span{display:block;font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .sum-item strong{font-size:1.02rem}
+  .sum-item.highlight{border-color:rgba(34,197,94,.6)}
+  .sum-item.highlight strong{color:var(--accent)}
+  #stepsBox{margin-top:.6rem;display:none}
+  #stepsBox summary{cursor:pointer;font-weight:700;padding:.35rem 0}
+  #stepsList{list-style:none;max-height:30vh;overflow-y:auto}
+  #stepsList li{padding:.5rem .2rem;border-bottom:1px solid #1a2742;font-size:.92rem;display:flex;justify-content:space-between;gap:.8rem}
+  #stepsList li.next{background:rgba(34,197,94,.13);border-radius:8px;padding-left:.5rem;padding-right:.5rem}
+  #stepsList .d{color:var(--muted);white-space:nowrap}
+  #speedo{
+    position:fixed;right:.7rem;bottom:calc(.5rem + var(--botH,190px));z-index:10;
+    width:76px;height:76px;border-radius:50%;background:var(--panel);border:2px solid var(--border);
+    display:grid;place-items:center;text-align:center;box-shadow:0 10px 26px rgba(0,0,0,.5);
+  }
+  #speedo strong{font-size:1.45rem;line-height:1;display:block}
+  #speedo span{font-size:.62rem;color:var(--muted);text-transform:uppercase}
+  #toast{
+    position:fixed;left:50%;bottom:calc(1rem + var(--botH,190px));transform:translateX(-50%) translateY(20px);
+    z-index:40;width:min(480px,calc(100% - 2rem));background:#3b1220;border:1px solid var(--red);
+    color:#fecdd3;border-radius:12px;padding:.7rem .9rem;font-size:.92rem;text-align:center;
+    opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%)}
+  .safety{margin-top:.55rem;font-size:.74rem;color:var(--muted);text-align:center;line-height:1.45}
+  .safety strong{color:var(--amber)}
+  .user-arrow{
+    width:34px;height:34px;border-radius:50%;background:rgba(34,197,94,.25);
+    border:2px solid var(--accent);display:grid;place-items:center;
+  }
+  .user-arrow svg{transition:transform .3s}
+  .pin{font-size:26px;line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.6))}
+  .maplibregl-popup-content{background:#101a2e;color:var(--text);border:1px solid var(--border);border-radius:10px;font-family:inherit}
+  .maplibregl-popup-tip{border-top-color:#101a2e!important}
+  @media (max-width:480px){
+    .sum-grid{grid-template-columns:repeat(3,1fr)}
+    #speedo{width:66px;height:66px}
+    #speedo strong{font-size:1.2rem}
+  }
+</style>
+</head>
+<body>
+<div id="map" aria-label="Mapa 3D"></div>
+
+<section class="panel" id="topPanel">
+  <div class="title-row">
+    <h1>🛰️ GPS <span>3D</span></h1>
+    <a class="back" href="index.html">← ConsumoCombustível</a>
+  </div>
+  <div class="search-row">
+    <span class="dot origin" aria-hidden="true"></span>
+    <div class="search-box">
+      <input type="text" id="originInput" placeholder="Origem (vazio = minha localização)" autocomplete="off" aria-label="Origem">
+      <ul class="results" id="originResults" hidden></ul>
+    </div>
+  </div>
+  <div class="search-row">
+    <span class="dot dest" aria-hidden="true"></span>
+    <div class="search-box">
+      <input type="text" id="destInput" placeholder="Para onde você vai?" autocomplete="off" aria-label="Destino">
+      <ul class="results" id="destResults" hidden></ul>
+    </div>
+  </div>
+</section>
+
+<div id="nextManeuver" role="status"></div>
+
+<div id="speedo" aria-label="Velocidade atual"><div><strong id="speedVal">0</strong><span>km/h</span></div></div>
+<div id="toast" role="alert"></div>
+
+<section class="panel" id="bottomPanel">
+  <div class="inputs">
+    <div><label for="consumption">Consumo (km/L)</label><input type="number" id="consumption" min="1" step="0.1" value="12" inputmode="decimal"></div>
+    <div><label for="price">Combustível (R$/L)</label><input type="number" id="price" min="0" step="0.01" value="6.19" inputmode="decimal"></div>
+    <div><label for="people">Pessoas</label><input type="number" id="people" min="1" step="1" value="1" inputmode="numeric"></div>
+  </div>
+  <div class="btn-row">
+    <button class="btn primary" id="routeBtn" type="button">🧭 Traçar rota</button>
+    <button class="btn" id="fuelBtn" type="button">⛽ Postos na rota</button>
+  </div>
+  <div class="btn-row" style="margin-top:.5rem">
+    <button class="btn" id="locateBtn" type="button">📍 Minha localização</button>
+    <button class="btn" id="followBtn" type="button">🚗 Seguir</button>
+    <button class="btn on" id="viewBtn" type="button">🏙️ 3D</button>
+  </div>
+
+  <div id="summary">
+    <div class="sum-grid">
+      <div class="sum-item"><span>Distância</span><strong id="sumDist">—</strong></div>
+      <div class="sum-item"><span>Tempo est.</span><strong id="sumTime">—</strong></div>
+      <div class="sum-item"><span>Litros</span><strong id="sumLiters">—</strong></div>
+      <div class="sum-item highlight"><span>Custo total</span><strong id="sumCost">—</strong></div>
+      <div class="sum-item"><span>Por pessoa</span><strong id="sumPer">—</strong></div>
+      <div class="sum-item"><span>Paradas p/ abastecer</span><strong id="sumStops">—</strong></div>
+    </div>
+    <details id="stepsBox">
+      <summary>🛣️ Instruções curva a curva</summary>
+      <ol id="stepsList"></ol>
+    </details>
+  </div>
+
+  <p class="safety">⚠️ <strong>Protótipo:</strong> sem trânsito em tempo real e tempos são estimativas. <strong>Não mexa no celular dirigindo</strong> — configure a rota antes de sair ou peça ao passageiro. Mapa © OpenStreetMap · OpenFreeMap.</p>
+</section>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+'use strict';
+/* ============ Lógica pura (testável em Node) ============ */
+function fmtDist(m){
+  if(!isFinite(m)||m<0) return '—';
+  if(m<1000) return Math.round(m/10)*10+' m';
+  return (m/1000).toFixed(m<10000?1:0).replace('.',',')+' km';
+}
+function fmtDur(s){
+  if(!isFinite(s)||s<0) return '—';
+  var min=Math.round(s/60);
+  if(min<60) return min+' min';
+  var h=Math.floor(min/60), r=min%60;
+  return r? h+' h '+String(r).padStart(2,'0')+' min' : h+' h';
+}
+function fmtBRL(v){
+  return v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+}
+/* Custo da viagem a partir da distância da rota.
+   Paradas: tanque de 50 L com reserva de 10% (45 L úteis por tanque),
+   saindo de tanque cheio — mesma regra do planejador de paradas do site. */
+function calcTrip(distanceKm, kmPerLiter, pricePerLiter, people){
+  var liters = kmPerLiter>0 ? distanceKm/kmPerLiter : 0;
+  var cost = liters*Math.max(0,pricePerLiter||0);
+  var usableLiters = 50*0.9;
+  var rangeKm = usableLiters*Math.max(0,kmPerLiter||0);
+  var stops = rangeKm>0 ? Math.max(0, Math.ceil(distanceKm/rangeKm)-1) : 0;
+  var p = Math.max(1, Math.floor(people)||1);
+  return {liters:liters, cost:cost, perPerson:cost/p, stops:stops, rangeKm:rangeKm};
+}
+function haversineM(a,b){ /* [lng,lat] */
+  var R=6371000, rad=function(d){return d*Math.PI/180};
+  var dLat=rad(b[1]-a[1]), dLng=rad(b[0]-a[0]);
+  var h=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+var MANEUVERS={
+  'depart':'Saia', 'arrive':'Você chegou', 'turn left':'Vire à esquerda',
+  'turn right':'Vire à direita', 'turn slight left':'Mantenha-se à esquerda',
+  'turn slight right':'Mantenha-se à direita', 'turn sharp left':'Vire fechado à esquerda',
+  'turn sharp right':'Vire fechado à direita', 'turn straight':'Siga em frente',
+  'turn uturn':'Faça o retorno', 'continue straight':'Continue em frente',
+  'continue left':'Continue à esquerda', 'continue right':'Continue à direita',
+  'merge':'Entre na via', 'on ramp':'Pegue a rampa de acesso',
+  'off ramp':'Pegue a saída', 'fork left':'Na bifurcação, à esquerda',
+  'fork right':'Na bifurcação, à direita', 'fork straight':'Na bifurcação, em frente',
+  'end of road left':'No fim da via, à esquerda', 'end of road right':'No fim da via, à direita',
+  'roundabout':'Entre na rotatória', 'rotary':'Entre na rotatória',
+  'exit roundabout':'Saia da rotatória', 'exit rotary':'Saia da rotatória',
+  'new name':'Continue', 'notification':'Continue'
+};
+function maneuverText(step){
+  var m=(step&&step.maneuver)||{};
+  var key=m.type+(m.modifier?' '+m.modifier:'');
+  var base=MANEUVERS[key]||MANEUVERS[m.type]||'Siga em frente';
+  if((m.type==='roundabout'||m.type==='rotary')&&m.exit) base+=' e saia na '+m.exit+'ª saída';
+  var road=(step&&step.name)?' — '+step.name:'';
+  return base+road;
+}
+if(typeof module!=='undefined'&&module.exports){
+  module.exports={fmtDist:fmtDist,fmtDur:fmtDur,fmtBRL:fmtBRL,calcTrip:calcTrip,haversineM:haversineM,maneuverText:maneuverText};
+}
+</script>
+<script>
+/* ============ Aplicativo GPS 3D ============ */
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var toastTimer=null;
+  function toast(msg){
+    var t=$('toast'); t.textContent=msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove('show')},5200);
+  }
+  function syncPanelHeights(){
+    document.documentElement.style.setProperty('--topH',$('topPanel').offsetHeight+'px');
+    document.documentElement.style.setProperty('--botH',$('bottomPanel').offsetHeight+'px');
+  }
+  window.addEventListener('resize',syncPanelHeights);
+
+  /* Consumo pré-preenchido do veículo salvo no site principal */
+  try{
+    var vehicles=JSON.parse(localStorage.getItem('vehicles')||'[]');
+    if(vehicles.length&&vehicles[0].kmPerLiter>0) $('consumption').value=vehicles[0].kmPerLiter;
+  }catch(e){}
+
+  var map=new maplibregl.Map({
+    container:'map',
+    style:'https://tiles.openfreemap.org/styles/liberty',
+    center:[-43.7736,-21.2259], /* Barbacena MG */
+    zoom:13, pitch:60, bearing:-15, maxPitch:70,
+    attributionControl:{compact:true}
+  });
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'right');
+  map.on('load',function(){
+    /* Prédios 3D: o estilo liberty já traz a camada building-3d;
+       garantimos visível e, se um dia sumir, recriamos da mesma fonte. */
+    if(map.getLayer('building-3d')){
+      map.setLayoutProperty('building-3d','visibility','visible');
+    }else if(map.getSource('openmaptiles')){
+      map.addLayer({
+        id:'building-3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',
+        minzoom:14,
+        paint:{
+          'fill-extrusion-color':'#2a3a5c',
+          'fill-extrusion-height':['coalesce',['get','render_height'],8],
+          'fill-extrusion-base':['coalesce',['get','render_min_height'],0],
+          'fill-extrusion-opacity':0.85
+        }
+      });
+    }
+    syncPanelHeights();
+  });
+  map.on('error',function(e){
+    if(e&&e.error&&/style|tile/i.test(String(e.error.message||'')))
+      toast('O mapa demorou a carregar. Confira sua internet e recarregue a página.');
+  });
+
+  var state={
+    origin:null, dest:null, /* {lng,lat,label} */
+    userPos:null, heading:null, following:false, is3D:true,
+    route:null, steps:[], fuelMarkers:[]
+  };
+  var originMarker=null, destMarker=null, userMarker=null;
+
+  function makePin(emoji){
+    var el=document.createElement('div'); el.className='pin'; el.textContent=emoji; return el;
+  }
+  function setMarker(which,pos,emoji){
+    var ref=which==='origin'?originMarker:destMarker;
+    if(ref) ref.remove();
+    var mk=new maplibregl.Marker({element:makePin(emoji),anchor:'bottom'})
+      .setLngLat([pos.lng,pos.lat]).addTo(map);
+    if(which==='origin') originMarker=mk; else destMarker=mk;
+  }
+
+  /* ---------- Busca de endereços (Nominatim, com debounce) ---------- */
+  function setupSearch(inputId,resultsId,which){
+    var input=$(inputId), list=$(resultsId), timer=null, seq=0;
+    input.addEventListener('input',function(){
+      clearTimeout(timer);
+      var q=input.value.trim();
+      if(which==='origin'&&!q){ state.origin=null; if(originMarker){originMarker.remove();originMarker=null;} }
+      if(q.length<3){ list.hidden=true; return; }
+      timer=setTimeout(function(){
+        var my=++seq;
+        fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=br&q='+encodeURIComponent(q),
+              {headers:{'Accept':'application/json'}})
+          .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+          .then(function(items){
+            if(my!==seq) return;
+            list.innerHTML='';
+            if(!items.length){
+              list.innerHTML='<li class="empty">Nada encontrado. Tente cidade + bairro ou um ponto conhecido.</li>';
+            }else{
+              items.forEach(function(it){
+                var li=document.createElement('li');
+                li.textContent=it.display_name;
+                li.addEventListener('click',function(){
+                  var pos={lng:parseFloat(it.lon),lat:parseFloat(it.lat),label:it.display_name};
+                  state[which]=pos;
+                  input.value=it.display_name.split(',').slice(0,2).join(',');
+                  list.hidden=true;
+                  setMarker(which,pos,which==='origin'?'🟢':'🏁');
+                  map.flyTo({center:[pos.lng,pos.lat],zoom:Math.max(map.getZoom(),13)});
+                });
+                list.appendChild(li);
+              });
+            }
+            list.hidden=false;
+          })
+          .catch(function(){
+            if(my!==seq) return;
+            list.innerHTML='<li class="empty">Busca indisponível agora. Confira a internet e tente de novo.</li>';
+            list.hidden=false;
+          });
+      },450);
+    });
+    input.addEventListener('blur',function(){ setTimeout(function(){list.hidden=true},250); });
+  }
+  setupSearch('originInput','originResults','origin');
+  setupSearch('destInput','destResults','dest');
+
+  /* Tocar no mapa define o destino (útil sem GPS / endereço exato) */
+  map.on('click',function(e){
+    if(state.following) return;
+    state.dest={lng:e.lngLat.lng,lat:e.lngLat.lat,label:'Ponto no mapa'};
+    $('destInput').value='📍 Ponto marcado no mapa';
+    setMarker('dest',state.dest,'🏁');
+    toast('Destino marcado no mapa. Toque em "Traçar rota".');
+  });
+
+  /* ---------- Localização real ---------- */
+  function ensureUserMarker(){
+    if(userMarker) return;
+    var el=document.createElement('div'); el.className='user-arrow';
+    el.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2 L19 21 L12 16 L5 21 Z" fill="#22c55e" stroke="#04150a" stroke-width="1"/></svg>';
+    userMarker=new maplibregl.Marker({element:el}).setLngLat(state.userPos).addTo(map);
+  }
+  function onPosition(p){
+    var c=p.coords;
+    state.userPos=[c.longitude,c.latitude];
+    if(c.heading!=null&&!isNaN(c.heading)&&c.speed>0.5) state.heading=c.heading;
+    $('speedVal').textContent=c.speed!=null&&c.speed>=0?Math.round(c.speed*3.6):0;
+    ensureUserMarker();
+    userMarker.setLngLat(state.userPos);
+    if(state.heading!=null){
+      var svg=userMarker.getElement().querySelector('svg');
+      var rot=state.following?0:state.heading-map.getBearing();
+      svg.style.transform='rotate('+rot+'deg)';
+    }
+    if(state.following){
+      map.easeTo({
+        center:state.userPos, zoom:Math.max(map.getZoom(),16.5),
+        pitch:state.is3D?60:0,
+        bearing:state.heading!=null?state.heading:map.getBearing(),
+        duration:900
+      });
+    }
+    updateNextManeuver();
+  }
+  function onGeoError(err){
+    var msgs={
+      1:'Permissão de localização negada. Você ainda pode buscar origem e destino pelos campos acima ou tocar no mapa.',
+      2:'Não consegui obter sua localização agora (sinal de GPS fraco). Tente ao ar livre ou use os campos de busca.',
+      3:'A localização demorou demais. Tente de novo ou use os campos de busca.'
+    };
+    toast(msgs[err.code]||'Localização indisponível. Use os campos de busca.');
+    if(state.following) toggleFollow(false);
+  }
+  var watchId=null;
+  function startWatch(){
+    if(!('geolocation' in navigator)){ toast('Este navegador não tem GPS. Use os campos de busca.'); return false; }
+    if(watchId==null)
+      watchId=navigator.geolocation.watchPosition(onPosition,onGeoError,
+        {enableHighAccuracy:true,maximumAge:2000,timeout:15000});
+    return true;
+  }
+  $('locateBtn').addEventListener('click',function(){
+    if(!startWatch()) return;
+    if(state.userPos) map.flyTo({center:state.userPos,zoom:16,pitch:state.is3D?60:0});
+    else toast('Procurando seu GPS… permita o acesso à localização se o navegador pedir.');
+  });
+
+  /* ---------- Seguir / 2D-3D ---------- */
+  function toggleFollow(on){
+    state.following=on;
+    $('followBtn').classList.toggle('on',on);
+    $('followBtn').textContent=on?'🚗 Seguindo':'🚗 Seguir';
+    if(on){
+      if(!startWatch()){ state.following=false; $('followBtn').classList.remove('on'); return; }
+      if(state.userPos)
+        map.easeTo({center:state.userPos,zoom:16.5,pitch:state.is3D?60:0,
+                    bearing:state.heading!=null?state.heading:map.getBearing(),duration:1000});
+      else toast('Ativando o GPS para seguir você…');
+    }
+  }
+  $('followBtn').addEventListener('click',function(){ toggleFollow(!state.following); });
+  map.on('dragstart',function(){ if(state.following) toggleFollow(false); });
+
+  $('viewBtn').addEventListener('click',function(){
+    state.is3D=!state.is3D;
+    $('viewBtn').classList.toggle('on',state.is3D);
+    $('viewBtn').textContent=state.is3D?'🏙️ 3D':'🗺️ 2D';
+    map.easeTo({pitch:state.is3D?60:0,bearing:state.is3D?map.getBearing():0,duration:800});
+  });
+
+  /* ---------- Rota (OSRM) + custo ---------- */
+  function readNum(id,fallback){
+    var v=parseFloat(String($(id).value).replace(',','.'));
+    return isFinite(v)?v:fallback;
+  }
+  function drawRoute(geometry){
+    var data={type:'Feature',geometry:geometry,properties:{}};
+    if(map.getSource('route')){
+      map.getSource('route').setData(data);
+    }else{
+      map.addSource('route',{type:'geojson',data:data});
+      map.addLayer({id:'route-casing',type:'line',source:'route',
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':'#04150a','line-width':9,'line-opacity':0.55}});
+      map.addLayer({id:'route-line',type:'line',source:'route',
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':'#22c55e','line-width':5.5}});
+    }
+  }
+  function renderSummary(){
+    if(!state.route) return;
+    var km=state.route.distance/1000;
+    var trip=calcTrip(km,readNum('consumption',12),readNum('price',0),readNum('people',1));
+    $('sumDist').textContent=fmtDist(state.route.distance);
+    $('sumTime').textContent=fmtDur(state.route.duration);
+    $('sumLiters').textContent=trip.liters.toFixed(1).replace('.',',')+' L';
+    $('sumCost').textContent=fmtBRL(trip.cost);
+    $('sumPer').textContent=fmtBRL(trip.perPerson);
+    $('sumStops').textContent=trip.stops===0?'nenhuma':String(trip.stops);
+    $('summary').style.display='block';
+    syncPanelHeights();
+  }
+  ['consumption','price','people'].forEach(function(id){
+    $(id).addEventListener('input',renderSummary);
+  });
+
+  function renderSteps(){
+    var list=$('stepsList'); list.innerHTML='';
+    state.steps.forEach(function(step,i){
+      var li=document.createElement('li');
+      li.dataset.idx=i;
+      var left=document.createElement('span'); left.textContent=maneuverText(step);
+      var right=document.createElement('span'); right.className='d';
+      right.textContent=step.distance>0?fmtDist(step.distance):'';
+      li.appendChild(left); li.appendChild(right);
+      list.appendChild(li);
+    });
+    $('stepsBox').style.display=state.steps.length?'block':'none';
+    updateNextManeuver();
+  }
+  /* Próxima manobra: primeiro step cujo ponto ainda está a >40 m;
+     sem GPS, mostra a primeira instrução. */
+  function updateNextManeuver(){
+    var banner=$('nextManeuver');
+    if(!state.steps.length){ banner.style.display='none'; return; }
+    var idx=0;
+    if(state.userPos){
+      idx=state.steps.length-1;
+      for(var i=0;i<state.steps.length;i++){
+        var loc=state.steps[i].maneuver&&state.steps[i].maneuver.location;
+        if(loc&&haversineM(state.userPos,loc)>40){ idx=i; break; }
+      }
+    }
+    var step=state.steps[idx];
+    var distTxt='';
+    if(state.userPos&&step.maneuver&&step.maneuver.location)
+      distTxt='em '+fmtDist(haversineM(state.userPos,step.maneuver.location));
+    banner.innerHTML='';
+    banner.appendChild(document.createTextNode(maneuverText(step)));
+    var small=document.createElement('small');
+    small.textContent=(distTxt?distTxt+' · ':'')+'sem trânsito em tempo real — tempo é estimativa';
+    banner.appendChild(small);
+    banner.style.display='block';
+    Array.prototype.forEach.call($('stepsList').children,function(li,i){
+      li.classList.toggle('next',i===idx);
+    });
+    syncPanelHeights();
+  }
+
+  $('routeBtn').addEventListener('click',function(){
+    var origin=state.origin;
+    if(!origin&&state.userPos) origin={lng:state.userPos[0],lat:state.userPos[1],label:'Minha localização'};
+    if(!origin){ startWatch(); toast('Informe a origem ou permita o GPS para usar sua localização.'); return; }
+    if(!state.dest){ toast('Busque o destino ou toque no mapa para marcar onde quer ir.'); return; }
+    var btn=$('routeBtn'); btn.disabled=true; btn.textContent='Traçando…';
+    var url='https://router.project-osrm.org/route/v1/driving/'+
+      origin.lng+','+origin.lat+';'+state.dest.lng+','+state.dest.lat+
+      '?overview=full&geometries=geojson&steps=true';
+    fetch(url).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(data){
+        if(!data.routes||!data.routes.length) throw new Error('sem rota');
+        var route=data.routes[0];
+        state.route=route;
+        state.steps=(route.legs&&route.legs[0]&&route.legs[0].steps)||[];
+        drawRoute(route.geometry);
+        setMarker('origin',origin,'🟢');
+        setMarker('dest',state.dest,'🏁');
+        var coords=route.geometry.coordinates;
+        var bounds=coords.reduce(function(b,c){return b.extend(c)},
+          new maplibregl.LngLatBounds(coords[0],coords[0]));
+        toggleFollow(false);
+        map.fitBounds(bounds,{padding:{top:190,bottom:260,left:40,right:40},pitch:state.is3D?45:0,duration:1200});
+        renderSummary();
+        renderSteps();
+      })
+      .catch(function(){
+        toast('Não consegui traçar a rota agora. Confira a internet ou tente outro destino.');
+      })
+      .finally(function(){ btn.disabled=false; btn.textContent='🧭 Traçar rota'; });
+  });
+
+  /* ---------- Postos na rota (Overpass) ---------- */
+  $('fuelBtn').addEventListener('click',function(){
+    if(!state.route){ toast('Trace uma rota primeiro — aí eu procuro postos no caminho.'); return; }
+    var btn=$('fuelBtn'); btn.disabled=true; btn.textContent='Procurando…';
+    var coords=state.route.geometry.coordinates;
+    var lats=coords.map(function(c){return c[1]}), lngs=coords.map(function(c){return c[0]});
+    var pad=0.02; /* ~2 km de margem */
+    var bbox=[Math.min.apply(null,lats)-pad,Math.min.apply(null,lngs)-pad,
+              Math.max.apply(null,lats)+pad,Math.max.apply(null,lngs)+pad].join(',');
+    var query='[out:json][timeout:20];node["amenity"="fuel"]('+bbox+');out body 40;';
+    var ctrl=('AbortController' in window)?new AbortController():null;
+    var killer=ctrl?setTimeout(function(){ctrl.abort()},25000):null;
+    function overpass(url){
+      return fetch(url,{
+        method:'POST',
+        headers:{'Content-Type':'application/x-www-form-urlencoded'},
+        body:'data='+encodeURIComponent(query),
+        signal:ctrl?ctrl.signal:undefined
+      }).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function(data){ if(data.error) throw new Error(data.error); return data; });
+    }
+    overpass('https://overpass-api.de/api/interpreter')
+      .catch(function(){ return overpass('https://maps.mail.ru/osm/tools/overpass/api/interpreter'); })
+      .then(function(data){
+        state.fuelMarkers.forEach(function(m){m.remove()});
+        state.fuelMarkers=[];
+        var els=(data.elements||[]).slice(0,40);
+        if(!els.length){ toast('Nenhum posto encontrado perto desta rota no mapa.'); return; }
+        els.forEach(function(el){
+          var name=(el.tags&&(el.tags.name||el.tags.brand))||'Posto de combustível';
+          var mk=new maplibregl.Marker({element:makePin('⛽'),anchor:'bottom'})
+            .setLngLat([el.lon,el.lat])
+            .setPopup(new maplibregl.Popup({offset:24}).setText(name))
+            .addTo(map);
+          state.fuelMarkers.push(mk);
+        });
+        toast(els.length+' posto(s) marcado(s) perto da rota. Toque num ⛽ para ver o nome.');
+      })
+      .catch(function(){
+        toast('A busca de postos está indisponível agora. Tente de novo em alguns minutos.');
+      })
+      .finally(function(){
+        if(killer) clearTimeout(killer);
+        btn.disabled=false; btn.textContent='⛽ Postos na rota';
+      });
+  });
+
+  syncPanelHeights();
+  startWatch(); /* já pede o GPS ao abrir; se negar, busca manual continua valendo */
+})();
+</script>
+</body>
+</html>
