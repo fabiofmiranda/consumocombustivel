@@ -111,6 +111,15 @@
     #speedo{width:66px;height:66px}
     #speedo strong{font-size:1.2rem}
   }
+
+  /* Modo navegação: painéis somem, mapa livre */
+  body.nav #topPanel{transform:translate(-50%,-130%);opacity:0;pointer-events:none;transition:transform .35s,opacity .35s}
+  #topPanel{transition:transform .35s,opacity .35s}
+  body.nav #nextManeuver{top:.5rem}
+  body.nav #bottomPanel{max-height:38vh}
+  body.nav .inputs,body.nav #routeBtn,body.nav #fuelBtn,body.nav .safety{display:none}
+  #editBtn{display:none}
+  body.nav #editBtn{display:block}
 </style>
 </head>
 <body>
@@ -152,7 +161,7 @@
     <button class="btn primary" id="routeBtn" type="button">🧭 Traçar rota</button>
     <button class="btn" id="fuelBtn" type="button">⛽ Postos na rota</button>
   </div>
-  <div class="btn-row" style="margin-top:.5rem">
+  <div class="btn-row" style="margin-top:.5rem"><button class="btn" id="editBtn" type="button">✏️ Editar rota</button>
     <button class="btn" id="locateBtn" type="button">📍 Minha localização</button>
     <button class="btn" id="followBtn" type="button">🚗 Seguir</button>
     <button class="btn on" id="viewBtn" type="button">🏙️ 3D</button>
@@ -551,6 +560,7 @@ window.addEventListener('error',function(ev){
         map.fitBounds(bounds,{padding:{top:190,bottom:260,left:40,right:40},pitch:state.is3D?45:0,duration:1200});
         renderSummary();
         renderSteps();
+        document.body.classList.add('nav'); syncPanelHeights();
       })
       .catch(function(){
         toast('Não consegui traçar a rota agora. Confira a internet ou tente outro destino.');
@@ -606,6 +616,9 @@ window.addEventListener('error',function(ev){
       });
   });
 
+  $('editBtn').addEventListener('click',function(){
+    document.body.classList.remove('nav'); syncPanelHeights();
+  });
   syncPanelHeights();
   startWatch(); /* já pede o GPS ao abrir; se negar, busca manual continua valendo */
 })();
