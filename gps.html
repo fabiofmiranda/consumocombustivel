@@ -116,7 +116,13 @@
   body.nav #topPanel{transform:translate(-50%,-130%);opacity:0;pointer-events:none;transition:transform .35s,opacity .35s}
   #topPanel{transition:transform .35s,opacity .35s}
   body.nav #nextManeuver{top:.5rem}
-  body.nav #bottomPanel{max-height:38vh}
+  body.nav #bottomPanel{max-height:30vh;padding:.55rem .7rem}
+  body.nav .sum-grid{grid-template-columns:repeat(6,1fr);gap:.35rem}
+  body.nav .sum-item{padding:.35rem .15rem}
+  body.nav .sum-item strong{font-size:.82rem}
+  body.nav .sum-item span{font-size:.58rem}
+  body.nav #stepsBox{display:none!important}
+  body.nav .btn{min-height:42px;padding:.5rem .6rem;font-size:.9rem}
   body.nav .inputs,body.nav #routeBtn,body.nav #fuelBtn,body.nav .safety{display:none}
   #editBtn{display:none}
   body.nav #editBtn{display:block}
