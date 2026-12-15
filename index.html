@@ -3,186 +3,228 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ConsumoCombustível - Calcule sua Eficiência</title>
-  <meta name="description" content="Acompanhe o consumo e a eficiência do combustível do seu veículo com nossa calculadora fácil de usar. Salve viagens, veja histórico e analise sua eficiência.">
+  <title>ConsumoCombustível — Calculadora de Consumo, Custo de Viagem e Gasolina ou Etanol</title>
+  <meta name="description" content="Calcule o consumo do seu carro em km/L, o custo da viagem e descubra se compensa gasolina ou etanol. Histórico, gráfico de evolução, estatísticas e exportação em CSV — grátis e sem cadastro.">
+  <meta name="author" content="Fabio Miranda">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ConsumoCombustível — Quanto seu carro realmente consome?">
+  <meta property="og:description" content="Consumo em km/L, custo por km, gasolina ou etanol e histórico das suas viagens. Grátis, direto no navegador.">
+  <meta property="og:url" content="https://fabiofmiranda.github.io/consumocombustivel/">
+  <meta property="og:locale" content="pt_BR">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1220'/%3E%3Cpath d='M18 50V16a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v34' fill='none' stroke='%2322c55e' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M40 24l6 6v14a5 5 0 0 0 10 0V30l-6-8' fill='none' stroke='%23f59e0b' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='24' y='18' width='10' height='10' rx='2' fill='%2322c55e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="header">
     <div class="container header-content">
       <div class="logo">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8m16 0l-6-6-6 6m16 0h-4v4h4m-8-4v4h4v-4h-4Z"/>
-        </svg>
-        <h1>ConsumoCombustível</h1>
+        <span class="logo-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15"/><path d="M15 10l3 3v5a2.5 2.5 0 0 0 5 0V11l-3-4"/><rect x="8" y="7" width="4" height="4" rx="1"/><path d="M3 21h13"/></svg>
+        </span>
+        <div>
+          <h1>Consumo<span>Combustível</span></h1>
+          <p class="subtitle">Quanto seu carro realmente consome — e quanto custa rodar</p>
+        </div>
       </div>
-      <p class="subtitle">Acompanhe a eficiência do seu veículo</p>
     </div>
   </header>
 
   <main class="container">
-    <nav class="tabs">
-      <button class="tab active" data-tab="calculator">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-          <circle cx="9" cy="7" r="4"/>
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-        </svg>
-        Calculadora
-      </button>
-      <button class="tab" data-tab="history">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>
-        </svg>
-        Histórico
-      </button>
-      <button class="tab" data-tab="stats">
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M18 20V10m-6 10V4M6 20v-6"/>
-        </svg>
-        Estatísticas
-      </button>
+    <nav class="tabs" role="tablist" aria-label="Ferramentas">
+      <button class="tab active" data-tab="calculator" role="tab">⛽ Consumo</button>
+      <button class="tab" data-tab="compare" role="tab">⚖️ Gasolina ou Etanol?</button>
+      <button class="tab" data-tab="trip" role="tab">🗺️ Custo de Viagem</button>
+      <button class="tab" data-tab="history" role="tab">🕘 Histórico</button>
+      <button class="tab" data-tab="stats" role="tab">📊 Estatísticas</button>
     </nav>
 
-    <div id="calculator" class="tab-content active">
+    <!-- CALCULADORA DE CONSUMO -->
+    <section id="calculator" class="tab-content active">
       <div class="card">
-        <h2>Calculadora de Consumo</h2>
-        <form id="calculatorForm">
-          <div class="form-group">
-            <label for="distance">Distância</label>
-            <div class="input-group">
-              <input type="number" id="distance" min="0.1" step="0.1" required>
-              <select id="distanceUnit">
-                <option value="km">km</option>
-                <option value="miles">milhas</option>
-              </select>
+        <h2>Calculadora de consumo</h2>
+        <p class="hint">Encha o tanque, rode, complete de novo e informe os litros que entraram. O resultado sai em <strong>km/L</strong>, do jeito que brasileiro pensa.</p>
+        <form id="calculatorForm" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="distance">Distância percorrida</label>
+              <div class="input-group">
+                <input type="number" id="distance" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 420" required>
+                <select id="distanceUnit" aria-label="Unidade de distância">
+                  <option value="km">km</option>
+                  <option value="miles">milhas</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="fuel">Combustível gasto</label>
+              <div class="input-group">
+                <input type="number" id="fuel" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 35" required>
+                <select id="fuelUnit" aria-label="Unidade de combustível">
+                  <option value="liters">litros</option>
+                  <option value="gallons">galões</option>
+                </select>
+              </div>
             </div>
           </div>
-
-          <div class="form-group">
-            <label for="fuel">Combustível</label>
-            <div class="input-group">
-              <input type="number" id="fuel" min="0.1" step="0.1" required>
-              <select id="fuelUnit">
-                <option value="liters">litros</option>
-                <option value="gallons">galões</option>
-              </select>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="fuelPrice">Preço do litro <span class="optional">(opcional)</span></label>
+              <div class="input-group">
+                <span class="prefix">R$</span>
+                <input type="number" id="fuelPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 6,19">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="vehicleName">Veículo <span class="optional">(opcional)</span></label>
+              <input type="text" id="vehicleName" placeholder="Ex.: Onix 1.0">
             </div>
           </div>
-
           <div class="form-group">
-            <label for="fuelPrice">Preço do Combustível (opcional)</label>
-            <div class="input-group">
-              <span class="currency">R$</span>
-              <input type="number" id="fuelPrice" min="0" step="0.01">
-            </div>
+            <label for="notes">Observações <span class="optional">(opcional)</span></label>
+            <textarea id="notes" rows="2" placeholder="Ex.: cidade, ar ligado, estrada..."></textarea>
           </div>
-
-          <div class="form-group">
-            <label for="vehicleName">Nome do Veículo (opcional)</label>
-            <input type="text" id="vehicleName">
-          </div>
-
-          <div class="form-group">
-            <label for="notes">Observações (opcional)</label>
-            <textarea id="notes" rows="2"></textarea>
-          </div>
-
+          <p class="error hidden" id="calcError" role="alert"></p>
           <div class="button-group">
-            <button type="submit" class="btn primary">Calcular</button>
-            <button type="reset" class="btn">Limpar</button>
+            <button type="submit" class="btn primary">Calcular consumo</button>
+            <button type="reset" class="btn ghost">Limpar</button>
           </div>
         </form>
 
-        <div id="result" class="result hidden">
-          <h3>Resultados</h3>
-          <div class="result-item">
-            <span>Consumo:</span>
-            <span id="consumptionResult"></span>
+        <div id="result" class="result hidden" aria-live="polite">
+          <div class="result-hero">
+            <span class="result-label">Seu consumo</span>
+            <span class="result-big"><span id="kmPerLiter">–</span><small> km/L</small></span>
+            <span class="badge" id="efficiencyResult">–</span>
           </div>
-          <div class="result-item" id="costResult">
-            <span>Custo da Viagem:</span>
-            <span></span>
+          <div class="result-grid">
+            <div class="result-item"><span>L/100 km</span><strong id="consumptionResult">–</strong></div>
+            <div class="result-item hidden" id="costPerKmItem"><span>Custo por km</span><strong id="costPerKm">–</strong></div>
+            <div class="result-item hidden" id="costResult"><span>Custo da viagem</span><strong id="tripCost">–</strong></div>
+            <div class="result-item"><span>Autonomia com 40 L</span><strong id="rangeResult">–</strong></div>
           </div>
-          <div class="result-item">
-            <span>Eficiência:</span>
-            <span id="efficiencyResult"></span>
-          </div>
-          <button class="btn primary full" id="saveTrip">Salvar Viagem</button>
+          <button class="btn primary full" id="saveTrip">Salvar no histórico</button>
+          <p class="saved-note hidden" id="savedNote">✓ Viagem salva no histórico.</p>
         </div>
       </div>
-    </div>
+    </section>
 
-    <div id="history" class="tab-content">
+    <!-- GASOLINA OU ETANOL -->
+    <section id="compare" class="tab-content">
+      <div class="card">
+        <h2>Gasolina ou etanol?</h2>
+        <p class="hint">Regra prática: o etanol compensa quando custa até <strong>70% do preço da gasolina</strong>. Se você sabe o consumo real do seu carro em cada combustível, informe abaixo para um cálculo preciso.</p>
+        <form id="compareForm" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="gasPrice">Preço da gasolina (R$/L)</label>
+              <div class="input-group"><span class="prefix">R$</span><input type="number" id="gasPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 6,19" required></div>
+            </div>
+            <div class="form-group">
+              <label for="ethanolPrice">Preço do etanol (R$/L)</label>
+              <div class="input-group"><span class="prefix">R$</span><input type="number" id="ethanolPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 4,29" required></div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="gasConsumption">Consumo na gasolina (km/L) <span class="optional">(opcional)</span></label>
+              <input type="number" id="gasConsumption" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 12">
+            </div>
+            <div class="form-group">
+              <label for="ethanolConsumption">Consumo no etanol (km/L) <span class="optional">(opcional)</span></label>
+              <input type="number" id="ethanolConsumption" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 8,5">
+            </div>
+          </div>
+          <p class="error hidden" id="compareError" role="alert"></p>
+          <button type="submit" class="btn primary full">Comparar</button>
+        </form>
+        <div id="compareResult" class="result hidden" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- CUSTO DE VIAGEM -->
+    <section id="trip" class="tab-content">
+      <div class="card">
+        <h2>Custo de viagem</h2>
+        <p class="hint">Vai pegar estrada? Descubra quantos litros vai gastar e quanto vai custar — ida, ou ida e volta.</p>
+        <form id="tripForm" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="tripDistance">Distância (km)</label>
+              <input type="number" id="tripDistance" min="0" step="1" inputmode="decimal" placeholder="Ex.: 850" required>
+            </div>
+            <div class="form-group">
+              <label for="tripConsumption">Consumo médio (km/L)</label>
+              <input type="number" id="tripConsumption" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 13" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="tripPrice">Preço do litro (R$)</label>
+              <div class="input-group"><span class="prefix">R$</span><input type="number" id="tripPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 6,19" required></div>
+            </div>
+            <div class="form-group">
+              <label for="tripPeople">Dividir entre quantas pessoas? <span class="optional">(opcional)</span></label>
+              <input type="number" id="tripPeople" min="1" step="1" inputmode="numeric" placeholder="Ex.: 4">
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" id="roundTrip"> Ida e volta (dobrar a distância)</label>
+          <p class="error hidden" id="tripError" role="alert"></p>
+          <button type="submit" class="btn primary full">Calcular custo</button>
+        </form>
+        <div id="tripResult" class="result hidden" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section id="history" class="tab-content">
       <div class="card">
         <div class="card-header">
-          <h2>Histórico de Viagens</h2>
-          <button class="btn danger small" id="clearHistory">Limpar Tudo</button>
+          <h2>Histórico de viagens</h2>
+          <div class="header-actions">
+            <button class="btn small" id="exportCsv">⬇ Exportar CSV</button>
+            <button class="btn danger small" id="clearHistory">Limpar tudo</button>
+          </div>
+        </div>
+        <div id="chartWrap" class="chart-wrap hidden">
+          <h3>Evolução do consumo (km/L)</h3>
+          <div id="chart"></div>
         </div>
         <div id="tripsList" class="trips-list"></div>
       </div>
-    </div>
+    </section>
 
-    <div id="stats" class="tab-content">
+    <!-- ESTATÍSTICAS -->
+    <section id="stats" class="tab-content">
       <div class="card">
         <h2>Estatísticas</h2>
-        <div class="stats-grid">
-          <div class="stat-card">
-            <h3>Distância Total</h3>
-            <p id="totalDistance">0 km</p>
-          </div>
-          <div class="stat-card">
-            <h3>Combustível Total</h3>
-            <p id="totalFuel">0 L</p>
-          </div>
-          <div class="stat-card">
-            <h3>Melhor Consumo</h3>
-            <p id="bestConsumption">0 L/100km</p>
-          </div>
-          <div class="stat-card">
-            <h3>Pior Consumo</h3>
-            <p id="worstConsumption">0 L/100km</p>
-          </div>
-          <div class="stat-card full">
-            <h3>Consumo Médio</h3>
-            <p id="avgConsumption">0 L/100km</p>
-          </div>
-          <div class="stat-card full" id="totalCostCard">
-            <h3>Custo Total</h3>
-            <p id="totalCost">R$ 0,00</p>
-          </div>
+        <div id="statsEmpty" class="empty hidden">
+          <p>📊 Nenhuma viagem salva ainda.</p>
+          <p>Calcule um consumo e salve no histórico para ver suas estatísticas aqui.</p>
+        </div>
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-card highlight"><h3>Consumo médio</h3><p id="avgKmPerLiter">–</p><small id="avgConsumption">–</small></div>
+          <div class="stat-card"><h3>Melhor consumo</h3><p id="bestConsumption">–</p></div>
+          <div class="stat-card"><h3>Pior consumo</h3><p id="worstConsumption">–</p></div>
+          <div class="stat-card"><h3>Distância total</h3><p id="totalDistance">–</p></div>
+          <div class="stat-card"><h3>Combustível total</h3><p id="totalFuel">–</p></div>
+          <div class="stat-card"><h3>Viagens salvas</h3><p id="totalTrips">–</p></div>
+          <div class="stat-card"><h3>Custo total</h3><p id="totalCost">–</p></div>
+          <div class="stat-card"><h3>Custo médio por km</h3><p id="avgCostPerKm">–</p></div>
         </div>
       </div>
-    </div>
+    </section>
   </main>
 
   <footer class="footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div>
-          <h3>ConsumoCombustível</h3>
-          <p>Acompanhe o consumo e a eficiência do combustível do seu veículo.
-             Tome decisões informadas com base nos seus dados de direção.</p>
-        </div>
-        <div>
-          <h3>Recursos</h3>
-          <ul>
-            <li><a href="#">Dicas de Economia</a></li>
-            <li><a href="#">Entendendo o Consumo</a></li>
-            <li><a href="#">Guia de Direção Econômica</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>Conecte-se</h3>
-          <a href="https://github.com" target="_blank" rel="noopener noreferrer" class="github-link">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
-            </svg>
-            GitHub
-          </a>
-          <p class="copyright">© <span id="year"></span> ConsumoCombustível. Todos os direitos reservados.</p>
-        </div>
-      </div>
+    <div class="container footer-content">
+      <p><strong>ConsumoCombustível</strong> — feito por <a href="https://github.com/fabiofmiranda" target="_blank" rel="noopener noreferrer">Fabio Miranda</a></p>
+      <p class="muted">Seus dados ficam salvos apenas no seu navegador (localStorage). Nada é enviado para servidor nenhum.</p>
+      <p class="muted">© <span id="year"></span> Fabio Miranda · <a href="https://github.com/fabiofmiranda/consumocombustivel" target="_blank" rel="noopener noreferrer">Código no GitHub</a></p>
     </div>
   </footer>
 
