@@ -268,3 +268,6 @@ details.tips strong { color: var(--text); }
   .tab { flex: 1 1 29%; }
   .install-btn { width: 100%; }
 }
+.logo { flex-wrap: wrap; }
+.logo > div { min-width: 0; flex: 1 1 200px; }
+.install-btn { margin-left: auto; }
