@@ -274,6 +274,7 @@ window.addEventListener('error',function(ev){
   });
   try{ map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-right'); }catch(e){}
   map.on('load',function(){
+    map.jumpTo({center:[-43.7736,-21.2259],zoom:15.5,pitch:60,bearing:-15});
     /* Prédios 3D: o estilo liberty já traz a camada building-3d;
        garantimos visível e, se um dia sumir, recriamos da mesma fonte. */
     if(map.getLayer('building-3d')){
