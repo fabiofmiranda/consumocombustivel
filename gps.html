@@ -573,6 +573,7 @@ window.addEventListener('error',function(ev){
       });
     }
     updateNextManeuver();
+    try{ checkOffRoute(); }catch(e){}
   }
   function onGeoError(err){
     var msgs={
@@ -752,6 +753,64 @@ window.addEventListener('error',function(ev){
     syncPanelHeights();
   }
 
+
+  /* ---------- Recalcular rota se sair do caminho ---------- */
+  function distToSegmentM(p,a,b){
+    var kx=111320*Math.cos(p[1]*Math.PI/180), ky=110540;
+    var px=p[0]*kx, py=p[1]*ky, ax=a[0]*kx, ay=a[1]*ky, bx=b[0]*kx, by=b[1]*ky;
+    var dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy;
+    var t=len2?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/len2)):0;
+    var cx=ax+t*dx, cy=ay+t*dy;
+    return Math.hypot(px-cx,py-cy);
+  }
+  function distToRouteM(pos){
+    if(!state.route||!state.route.geometry) return Infinity;
+    var coords=state.route.geometry.coordinates, min=Infinity;
+    for(var i=0;i<coords.length-1;i++){
+      var d=distToSegmentM(pos,coords[i],coords[i+1]);
+      if(d<min) min=d;
+      if(min<15) break;
+    }
+    return min;
+  }
+  var offRouteCount=0, rerouting=false, lastReroute=0;
+  function checkOffRoute(){
+    if(!state.route||!state.dest||!state.userPos) return;
+    if(!document.body.classList.contains('nav')) return;
+    var d=distToRouteM(state.userPos);
+    if(d>60){
+      offRouteCount++;
+      if(offRouteCount>=2&&!rerouting&&Date.now()-lastReroute>12000) reroute();
+    }else offRouteCount=0;
+  }
+  function reroute(){
+    rerouting=true; lastReroute=Date.now(); offRouteCount=0;
+    toast('Você saiu da rota. Recalculando…');
+    try{ speak('Recalculando a rota.'); }catch(e){}
+    var url='https://router.project-osrm.org/route/v1/driving/'+
+      state.userPos[0]+','+state.userPos[1]+';'+state.dest.lng+','+state.dest.lat+
+      '?overview=full&geometries=geojson&steps=true';
+    fetch(url).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(data){
+        if(!data.routes||!data.routes.length) throw new Error('sem rota');
+        var route=data.routes[0];
+        state.route=route;
+        state.steps=(route.legs&&route.legs[0]&&route.legs[0].steps)||[];
+        state.spoken={}; state.arrivedSpoken=false;
+        state.remainingM=route.distance; state.remainingS=route.duration;
+        drawRoute(route.geometry);
+        renderSummary(); renderSteps(); updateNextManeuver();
+        toast('Nova rota: '+fmtDist(route.distance)+' · '+fmtDur(route.duration));
+        try{
+          var first=state.steps.filter(function(s){return s.maneuver&&s.maneuver.type!=='depart'})[0]||state.steps[0];
+          speak('Nova rota traçada. '+fmtDist(route.distance).replace('km','quilômetros')+
+                ', cerca de '+fmtDur(route.duration).replace('h','horas')+'. '+
+                (first?maneuverText(first)+'.':''));
+        }catch(e){}
+      })
+      .catch(function(){ toast('Não consegui recalcular agora. Confira a internet.'); })
+      .finally(function(){ rerouting=false; });
+  }
   $('routeBtn').addEventListener('click',function(){
     var btn=$('routeBtn');
     btn.disabled=true; btn.textContent='Traçando…';
