@@ -444,7 +444,7 @@ window.addEventListener('error',function(ev){
     state.is3D=!state.is3D;
     $('viewBtn').classList.toggle('on',state.is3D);
     $('viewBtn').textContent=state.is3D?'🏙️ 3D':'🗺️ 2D';
-    map.easeTo({pitch:state.is3D?60:0,bearing:state.is3D?map.getBearing():0,zoom:state.is3D?Math.max(map.getZoom(),15.5):map.getZoom(),duration:800});
+    map.flyTo({center:map.getCenter(),pitch:state.is3D?60:0,bearing:state.is3D?-15:0,zoom:state.is3D?Math.max(map.getZoom(),15.5):map.getZoom(),duration:900,essential:true});
   });
 
   /* ---------- Rota (OSRM) + custo ---------- */
