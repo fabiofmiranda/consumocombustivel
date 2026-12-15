@@ -136,6 +136,19 @@
   body.nav .inputs,body.nav #routeBtn,body.nav #fuelBtn,body.nav .safety{display:none}
   #editBtn{display:none}
   body.nav #editBtn{display:block}
+
+  /* Modo imersivo: barras somem, toque na tela mostra por alguns segundos */
+  #nextManeuver,#bottomPanel{transition:transform .35s,opacity .35s}
+  body.immersive #nextManeuver{transform:translate(-50%,-140%);opacity:0;pointer-events:none}
+  body.immersive #bottomPanel{transform:translate(-50%,140%);opacity:0;pointer-events:none}
+  body.immersive #speedo{bottom:.7rem}
+  #miniPill{
+    position:fixed;left:50%;bottom:.7rem;transform:translateX(-50%);z-index:11;
+    display:none;background:rgba(16,26,46,.92);border:1px solid var(--border);
+    color:var(--text);border-radius:999px;padding:.45rem 1rem;font-weight:700;font-size:.95rem;
+    box-shadow:0 10px 26px rgba(0,0,0,.5);white-space:nowrap;cursor:pointer;
+  }
+  body.immersive #miniPill{display:block}
 </style>
 </head>
 <body>
@@ -166,6 +179,7 @@
 
 <div id="speedo" aria-label="Velocidade atual"><div><strong id="speedVal">0</strong><span>km/h</span></div></div>
 <div id="toast" role="alert"></div>
+<button id="miniPill" type="button" aria-label="Mostrar informações da rota"></button>
 
 <section class="panel" id="bottomPanel">
   <div class="inputs">
@@ -514,7 +528,7 @@ window.addEventListener('error',function(ev){
 
   /* Tocar no mapa define o destino (útil sem GPS / endereço exato) */
   map.on('click',function(e){
-    if(state.following) return;
+    if(state.following||document.body.classList.contains('nav')) return;
     state.dest={lng:e.lngLat.lng,lat:e.lngLat.lat,label:'Ponto no mapa'};
     $('destInput').value='📍 Ponto marcado no mapa'; selectedLabel.dest=$('destInput').value;
     setMarker('dest',state.dest,'🏁');
@@ -774,7 +788,7 @@ window.addEventListener('error',function(ev){
         state.remainingM=route.distance; state.remainingS=route.duration;
         renderSummary();
         renderSteps();
-        document.body.classList.add('nav'); syncPanelHeights();
+        document.body.classList.add('nav'); document.body.classList.remove('immersive'); syncPanelHeights(); scheduleImmersive(3500);
         requestWake();
         try{
           var first=state.steps.filter(function(s){return s.maneuver&&s.maneuver.type!=='depart'})[0]||state.steps[0];
@@ -838,6 +852,38 @@ window.addEventListener('error',function(ev){
       });
   });
 
+
+  var immersiveTimer=null;
+  function setImmersive(on){
+    document.body.classList.toggle('immersive',!!on);
+    if(on) updateMiniPill();
+  }
+  function scheduleImmersive(ms){
+    clearTimeout(immersiveTimer);
+    immersiveTimer=setTimeout(function(){
+      if(document.body.classList.contains('nav')) setImmersive(true);
+    },ms||4000);
+  }
+  function updateMiniPill(){
+    try{
+      var t=$('navTime')?$('navTime').textContent:'';
+      var d=$('navDist')?$('navDist').textContent:'';
+      var c=$('navCost')?$('navCost').textContent:'';
+      $('miniPill').textContent='⏱️ '+t+'  ·  '+d+'  ·  '+c+'  👆';
+    }catch(e){}
+  }
+  setInterval(function(){ if(document.body.classList.contains('immersive')) updateMiniPill(); },5000);
+  $('miniPill').addEventListener('click',function(){
+    setImmersive(false); scheduleImmersive(5000);
+  });
+  map.on('click',function(){
+    if(!document.body.classList.contains('nav')) return;
+    if(document.body.classList.contains('immersive')){
+      setImmersive(false); scheduleImmersive(5000);
+    }else{
+      scheduleImmersive(4000);
+    }
+  });
   $('editBtn').addEventListener('click',function(){
     document.body.classList.remove('nav');
     if(!state.following) releaseWake();
