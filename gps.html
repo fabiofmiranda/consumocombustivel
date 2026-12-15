@@ -284,12 +284,12 @@ window.addEventListener('error',function(ev){
     container:'map',
     style:'https://tiles.openfreemap.org/styles/liberty',
     center:[-43.7736,-21.2259], /* Barbacena MG */
-    zoom:15.5, pitch:60, bearing:-15, maxPitch:70,
+    zoom:16.5, pitch:65, bearing:-15, maxPitch:75,
     attributionControl:{compact:true}
   });
   try{ map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-right'); }catch(e){}
   map.on('load',function(){
-    map.jumpTo({center:[-43.7736,-21.2259],zoom:15.5,pitch:60,bearing:-15});
+    map.jumpTo({center:[-43.7736,-21.2259],zoom:16.5,pitch:65,bearing:-15});
     /* Prédios 3D: o estilo liberty já traz a camada building-3d;
        garantimos visível e, se um dia sumir, recriamos da mesma fonte. */
     if(map.getLayer('building-3d')){
@@ -306,6 +306,17 @@ window.addEventListener('error',function(ev){
         }
       });
     }
+    try{
+      map.addSource('terrain',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:15});
+      map.setTerrain({source:'terrain',exaggeration:1.25});
+    }catch(e){}
+    try{ map.setSky({'sky-color':'#7fb2e5','horizon-color':'#dfeaf5','fog-color':'#dfeaf5','sky-horizon-blend':0.6,'horizon-fog-blend':0.6,'fog-ground-blend':0.4}); }catch(e){}
+    try{
+      if(map.getLayer('building-3d')){
+        map.setPaintProperty('building-3d','fill-extrusion-height',['*',['coalesce',['get','render_height'],10],1.7]);
+        map.setPaintProperty('building-3d','fill-extrusion-opacity',0.95);
+      }
+    }catch(e){}
     syncPanelHeights();
   });
   map.on('error',function(e){
@@ -409,7 +420,7 @@ window.addEventListener('error',function(ev){
     if(state.following){
       map.easeTo({
         center:state.userPos, zoom:Math.max(map.getZoom(),16.5),
-        pitch:state.is3D?60:0,
+        pitch:state.is3D?72:0,
         bearing:state.heading!=null?state.heading:map.getBearing(),
         duration:900
       });
@@ -435,7 +446,7 @@ window.addEventListener('error',function(ev){
   }
   $('locateBtn').addEventListener('click',function(){
     if(!startWatch()) return;
-    if(state.userPos) map.flyTo({center:state.userPos,zoom:16,pitch:state.is3D?60:0});
+    if(state.userPos) map.flyTo({center:state.userPos,zoom:17,pitch:state.is3D?70:0});
     else toast('Procurando seu GPS… permita o acesso à localização se o navegador pedir.');
   });
 
@@ -447,7 +458,7 @@ window.addEventListener('error',function(ev){
     if(on){
       if(!startWatch()){ state.following=false; $('followBtn').classList.remove('on'); return; }
       if(state.userPos)
-        map.easeTo({center:state.userPos,zoom:16.5,pitch:state.is3D?60:0,
+        map.easeTo({center:state.userPos,zoom:17.5,pitch:state.is3D?72:0,
                     bearing:state.heading!=null?state.heading:map.getBearing(),duration:1000});
       else toast('Ativando o GPS para seguir você…');
     }
@@ -459,7 +470,7 @@ window.addEventListener('error',function(ev){
     state.is3D=!state.is3D;
     $('viewBtn').classList.toggle('on',state.is3D);
     $('viewBtn').textContent=state.is3D?'🏙️ 3D':'🗺️ 2D';
-    map.flyTo({center:map.getCenter(),pitch:state.is3D?60:0,bearing:state.is3D?-15:0,zoom:state.is3D?Math.max(map.getZoom(),15.5):map.getZoom(),duration:900,essential:true});
+    map.flyTo({center:map.getCenter(),pitch:state.is3D?70:0,bearing:state.is3D?-15:0,zoom:state.is3D?Math.max(map.getZoom(),17):map.getZoom(),duration:900,essential:true});
   });
 
   /* ---------- Rota (OSRM) + custo ---------- */
