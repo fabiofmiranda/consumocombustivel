@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ConsumoCombustível — Calculadora de Consumo, Custo de Viagem e Gasolina ou Etanol</title>
-  <meta name="description" content="Calcule o consumo do seu carro em km/L, o custo da viagem e descubra se compensa gasolina ou etanol. Histórico, gráfico de evolução, estatísticas e exportação em CSV — grátis e sem cadastro.">
+  <meta name="description" content="Calcule o consumo do seu carro em km/L, o custo total da viagem (combustível + pedágios), planeje as paradas para abastecer e descubra se compensa gasolina ou etanol. Funciona offline, grátis e sem cadastro.">
   <meta name="author" content="Fabio Miranda">
   <meta property="og:type" content="website">
   <meta property="og:title" content="ConsumoCombustível — Quanto seu carro realmente consome?">
@@ -17,7 +17,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ConsumoCombustível">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header class="header">
@@ -30,6 +37,7 @@
           <h1>Consumo<span>Combustível</span></h1>
           <p class="subtitle">Quanto seu carro realmente consome — e quanto custa rodar</p>
         </div>
+        <button class="btn small install-btn hidden" id="installBtn" type="button">📲 Instalar app</button>
       </div>
     </div>
   </header>
@@ -38,7 +46,8 @@
     <nav class="tabs" role="tablist" aria-label="Ferramentas">
       <button class="tab active" data-tab="calculator" role="tab">⛽ Consumo</button>
       <button class="tab" data-tab="compare" role="tab">⚖️ Gasolina ou Etanol?</button>
-      <button class="tab" data-tab="trip" role="tab">🗺️ Custo de Viagem</button>
+      <button class="tab" data-tab="trip" role="tab">🗺️ Viagem</button>
+      <button class="tab" data-tab="stops" role="tab">🛑 Paradas</button>
       <button class="tab" data-tab="history" role="tab">🕘 Histórico</button>
       <button class="tab" data-tab="stats" role="tab">📊 Estatísticas</button>
     </nav>
@@ -152,6 +161,10 @@
         <h2>Custo de viagem</h2>
         <p class="hint">Vai pegar estrada? Descubra quantos litros vai gastar e quanto vai custar — ida, ou ida e volta.</p>
         <form id="tripForm" novalidate>
+          <div class="form-group vehicle-picker hidden">
+            <label for="tripVehicle">Veículo salvo</label>
+            <select id="tripVehicle" class="vehicle-select" data-target="tripConsumption"></select>
+          </div>
           <div class="form-row">
             <div class="form-group">
               <label for="tripDistance">Distância (km)</label>
@@ -172,11 +185,99 @@
               <input type="number" id="tripPeople" min="1" step="1" inputmode="numeric" placeholder="Ex.: 4">
             </div>
           </div>
-          <label class="check"><input type="checkbox" id="roundTrip"> Ida e volta (dobrar a distância)</label>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="tripTolls">Pedágios — total da ida <span class="optional">(opcional)</span></label>
+              <div class="input-group"><span class="prefix">R$</span><input type="number" id="tripTolls" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 87,40"></div>
+            </div>
+            <div class="form-group">
+              <label for="busPrice">Passagem de ônibus / pessoa <span class="optional">(opcional)</span></label>
+              <div class="input-group"><span class="prefix">R$</span><input type="number" id="busPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 189,90"></div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="planePrice">Passagem de avião / pessoa <span class="optional">(opcional)</span></label>
+            <div class="input-group"><span class="prefix">R$</span><input type="number" id="planePrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 449,00"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="roundTrip"> Ida e volta (dobrar distância e pedágios)</label>
           <p class="error hidden" id="tripError" role="alert"></p>
           <button type="submit" class="btn primary full">Calcular custo</button>
         </form>
         <div id="tripResult" class="result hidden" aria-live="polite"></div>
+        <details class="vehicle-manager">
+          <summary>🚗 Meus veículos (salvar consumo médio)</summary>
+          <form class="vehicle-form" novalidate>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Nome do veículo<input type="text" class="vehicle-name" placeholder="Ex.: Onix 1.0" autocomplete="off"></label>
+              </div>
+              <div class="form-group">
+                <label>Consumo médio (km/L)<input type="number" class="vehicle-consumption" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 13"></label>
+              </div>
+            </div>
+            <p class="error hidden vehicle-error" role="alert"></p>
+            <button type="submit" class="btn full">Adicionar veículo</button>
+          </form>
+          <ul class="vehicle-list"></ul>
+        </details>
+        <p class="callout">🧭 Planejando a viagem? Veja dicas de destinos no <a href="https://rotaedestino.com.br" target="_blank" rel="noopener noreferrer">Rota e Destino</a> e volte aqui para calcular quanto vai custar chegar lá.</p>
+      </div>
+    </section>
+
+    <!-- PLANEJADOR DE PARADAS -->
+    <section id="stops" class="tab-content">
+      <div class="card">
+        <h2>Planejador de paradas</h2>
+        <p class="hint">Quantas vezes você vai precisar parar para abastecer — já contando uma <strong>reserva de segurança de 10% do tanque</strong>, para nunca chegar no zero.</p>
+        <form id="stopsForm" novalidate>
+          <div class="form-group vehicle-picker hidden">
+            <label for="stopsVehicle">Veículo salvo</label>
+            <select id="stopsVehicle" class="vehicle-select" data-target="stopsConsumption"></select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="stopsDistance">Distância total (km)</label>
+              <input type="number" id="stopsDistance" min="0" step="1" inputmode="decimal" placeholder="Ex.: 1200" required>
+            </div>
+            <div class="form-group">
+              <label for="stopsConsumption">Consumo médio (km/L)</label>
+              <input type="number" id="stopsConsumption" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 12" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="tankSize">Capacidade do tanque (L)</label>
+              <input type="number" id="tankSize" min="0" step="1" inputmode="decimal" placeholder="Ex.: 50" required>
+            </div>
+            <div class="form-group">
+              <label for="tankLevel">Tanque agora (%)</label>
+              <input type="number" id="tankLevel" min="0" max="100" step="5" inputmode="numeric" value="100" required>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="stopsPrice">Preço do litro <span class="optional">(opcional, para estimar o custo)</span></label>
+            <div class="input-group"><span class="prefix">R$</span><input type="number" id="stopsPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 6,19"></div>
+          </div>
+          <p class="error hidden" id="stopsError" role="alert"></p>
+          <button type="submit" class="btn primary full">Planejar paradas</button>
+        </form>
+        <div id="stopsResult" class="result hidden" aria-live="polite"></div>
+        <details class="vehicle-manager">
+          <summary>🚗 Meus veículos (salvar consumo médio)</summary>
+          <form class="vehicle-form" novalidate>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Nome do veículo<input type="text" class="vehicle-name" placeholder="Ex.: Moto 160" autocomplete="off"></label>
+              </div>
+              <div class="form-group">
+                <label>Consumo médio (km/L)<input type="number" class="vehicle-consumption" min="0" step="0.1" inputmode="decimal" placeholder="Ex.: 35"></label>
+              </div>
+            </div>
+            <p class="error hidden vehicle-error" role="alert"></p>
+            <button type="submit" class="btn full">Adicionar veículo</button>
+          </form>
+          <ul class="vehicle-list"></ul>
+        </details>
       </div>
     </section>
 
@@ -195,6 +296,37 @@
           <div id="chart"></div>
         </div>
         <div id="tripsList" class="trips-list"></div>
+      </div>
+
+      <div class="card refuel-card">
+        <h2>⛽ Registro de abastecimento</h2>
+        <p class="hint">Anote cada abastecimento pelo <strong>odômetro</strong>. Entre dois tanques cheios, o site calcula seu <strong>consumo real</strong> automaticamente.</p>
+        <form id="refuelForm" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="refuelOdometer">Odômetro atual (km)</label>
+              <input type="number" id="refuelOdometer" min="0" step="1" inputmode="numeric" placeholder="Ex.: 45420" required>
+            </div>
+            <div class="form-group">
+              <label for="refuelLiters">Litros abastecidos</label>
+              <input type="number" id="refuelLiters" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 35" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="refuelPrice">Preço do litro <span class="optional">(opcional)</span></label>
+              <div class="input-group"><span class="prefix">R$</span><input type="number" id="refuelPrice" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 6,19"></div>
+            </div>
+            <div class="form-group">
+              <label for="refuelVehicle">Veículo <span class="optional">(opcional)</span></label>
+              <input type="text" id="refuelVehicle" placeholder="Ex.: Onix 1.0" autocomplete="off">
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" id="refuelFull" checked> Enchi o tanque (completou até o automático)</label>
+          <p class="error hidden" id="refuelError" role="alert"></p>
+          <button type="submit" class="btn primary full">Registrar abastecimento</button>
+        </form>
+        <div id="refuelsList" class="trips-list refuels-list"></div>
       </div>
     </section>
 
@@ -218,16 +350,30 @@
         </div>
       </div>
     </section>
+    <details class="card tips">
+      <summary>💡 Dicas para economizar combustível na estrada</summary>
+      <ul>
+        <li><strong>Calibre os pneus</strong> (inclusive o estepe) antes de sair, com eles frios e na pressão do manual. Pneu murcho aumenta o arrasto e o consumo — e desgasta mais rápido.</li>
+        <li><strong>Velocidade constante</strong> economiza: acelerações e frenagens bruscas desperdiçam combustível. Na estrada, manter um ritmo estável (e dentro do limite) rende mais que ficar "esticando" e freando.</li>
+        <li><strong>Antecipe o trânsito:</strong> olhe longe, tire o pé do acelerador cedo em vez de frear em cima. Cada freada joga fora a energia que você pagou para acelerar.</li>
+        <li><strong>Peso e bagagem:</strong> leve só o necessário e evite bagageiro de teto quando não precisar — ele aumenta a resistência do ar, principalmente em velocidade de estrada.</li>
+        <li><strong>Ar-condicionado x janela aberta:</strong> em baixa velocidade, janela aberta costuma sair mais barato; em velocidade de estrada, janela aberta cria arrasto e o ar-condicionado tende a compensar.</li>
+        <li><strong>Manutenção em dia:</strong> filtro de ar sujo, velas gastas e óleo vencido fazem o motor trabalhar mais para o mesmo resultado. Revisão antes de viagem longa é economia e segurança.</li>
+        <li><strong>Planeje as paradas:</strong> abastecer com calma (e comparar preços entre postos da rota) evita pagar o preço do posto "de emergência" com o tanque na reserva.</li>
+        <li><strong>Não force o tanque:</strong> depois que a bomba desliga no automático, evite ficar "completando até a boca" — o excesso pode evaporar ou transbordar, e você paga por combustível que não roda.</li>
+      </ul>
+    </details>
   </main>
 
   <footer class="footer">
     <div class="container footer-content">
       <p><strong>ConsumoCombustível</strong> — feito por <a href="https://github.com/fabiofmiranda" target="_blank" rel="noopener noreferrer">Fabio Miranda</a></p>
-      <p class="muted">Seus dados ficam salvos apenas no seu navegador (localStorage). Nada é enviado para servidor nenhum.</p>
+      <p>🧭 Vai viajar? Dicas de destinos no <a href="https://rotaedestino.com.br" target="_blank" rel="noopener noreferrer">Rota e Destino</a></p>
+      <p class="muted">Seus dados ficam salvos apenas no seu navegador (localStorage). Nada é enviado para servidor nenhum. Instale como app para usar offline na estrada.</p>
       <p class="muted">© <span id="year"></span> Fabio Miranda · <a href="https://github.com/fabiofmiranda/consumocombustivel" target="_blank" rel="noopener noreferrer">Código no GitHub</a></p>
     </div>
   </footer>
 
-  <script src="script.js?v=3"></script>
+  <script src="script.js?v=4"></script>
 </body>
 </html>

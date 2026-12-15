@@ -1,7 +1,10 @@
 /* ConsumoCombustível — por Fabio Miranda
-   Calculadora de consumo (km/L), gasolina ou etanol, custo de viagem,
-   histórico com gráfico e estatísticas. Dados em localStorage (chave "trips",
-   mesmo formato das versões anteriores). */
+   Calculadora de consumo (km/L), gasolina ou etanol, custo total de viagem
+   (combustível + pedágios), comparação carro x ônibus x avião, planejador
+   de paradas, histórico com gráfico, abastecimentos por odômetro, veículos
+   salvos e estatísticas. PWA: funciona offline depois da primeira visita.
+   Dados em localStorage: "trips" (formato das versões anteriores),
+   "refuels" e "vehicles". */
 
 'use strict';
 
@@ -60,16 +63,105 @@ function compareFuels(gasPrice, ethanolPrice, gasKmPerLiter, ethanolKmPerLiter) 
   };
 }
 
-/** Custo de viagem: litros necessários, custo total e por pessoa. */
-function calcTripCost(distanceKm, kmPerLiter, pricePerLiter, people = 1) {
+/** Custo de viagem: litros, combustível, pedágios (total já somado), total e por pessoa. */
+function calcTripCost(distanceKm, kmPerLiter, pricePerLiter, people = 1, tollsTotal = 0) {
   const liters = distanceKm / kmPerLiter;
-  const cost = liters * pricePerLiter;
-  return { liters, cost, costPerKm: pricePerLiter / kmPerLiter, costPerPerson: cost / Math.max(1, people) };
+  const fuelCost = liters * pricePerLiter;
+  const tolls = Math.max(0, tollsTotal || 0);
+  const cost = fuelCost + tolls;
+  return {
+    liters, fuelCost, tolls, cost,
+    costPerKm: cost / distanceKm,
+    fuelCostPerKm: pricePerLiter / kmPerLiter,
+    costPerPerson: cost / Math.max(1, people),
+  };
+}
+
+/**
+ * Planejador de paradas com reserva de segurança de 10% do tanque.
+ * autonomyKm: quanto roda com o tanque cheio até encostar na reserva.
+ * firstLegKm: quanto roda com o nível atual até a reserva.
+ * stops: paradas necessárias; legsKm: trechos sugeridos (distribuídos);
+ * stopMarksKm: em que km parar; litersPerStop: consumo aproximado de cada
+ * trecho seguinte (encha o tanque em cada parada e sobra margem).
+ */
+function planStops(distanceKm, kmPerLiter, tankLiters, initialLevelPct = 100, pricePerLiter = 0) {
+  if (!(distanceKm > 0) || !(kmPerLiter > 0) || !(tankLiters > 0)) return null;
+  const reserveLiters = tankLiters * 0.1;
+  const usableLiters = tankLiters - reserveLiters;
+  const autonomyKm = usableLiters * kmPerLiter;
+  const initialLiters = tankLiters * Math.min(100, Math.max(0, initialLevelPct)) / 100;
+  const firstLegKm = Math.max(0, initialLiters - reserveLiters) * kmPerLiter;
+  const totalLiters = distanceKm / kmPerLiter;
+
+  let stops = 0;
+  if (distanceKm > firstLegKm) stops = Math.ceil((distanceKm - firstLegKm) / autonomyKm);
+
+  // Trechos: o primeiro respeita o nível atual; o resto é distribuído por igual.
+  const legsKm = [];
+  if (stops === 0) {
+    legsKm.push(distanceKm);
+  } else {
+    const evenLeg = distanceKm / (stops + 1);
+    const firstLeg = Math.min(firstLegKm, evenLeg);
+    legsKm.push(firstLeg);
+    const restLeg = (distanceKm - firstLeg) / stops;
+    for (let i = 0; i < stops; i++) legsKm.push(restLeg);
+  }
+  const stopMarksKm = [];
+  let acc = 0;
+  for (let i = 0; i < stops; i++) { acc += legsKm[i]; stopMarksKm.push(acc); }
+
+  return {
+    reserveLiters, usableLiters, autonomyKm, firstLegKm, stops, legsKm, stopMarksKm,
+    intervalKm: stops ? Math.max(...legsKm.slice(1), legsKm[0]) : distanceKm,
+    litersPerStop: legsKm.slice(1).map((km) => km / kmPerLiter),
+    totalLiters,
+    totalCost: pricePerLiter > 0 ? totalLiters * pricePerLiter : null,
+  };
+}
+
+/** Carro (total) x ônibus x avião (passagem por pessoa x pessoas). */
+function compareTransport(carTotal, busPerPerson = 0, planePerPerson = 0, people = 1) {
+  const n = Math.max(1, people);
+  const options = [{ mode: 'carro', label: '🚗 Carro', total: carTotal }];
+  if (busPerPerson > 0) options.push({ mode: 'onibus', label: '🚌 Ônibus', total: busPerPerson * n });
+  if (planePerPerson > 0) options.push({ mode: 'aviao', label: '✈️ Avião', total: planePerPerson * n });
+  const cheapest = options.reduce((a, b) => (b.total < a.total ? b : a));
+  return {
+    options: options.map((o) => ({ ...o, diffFromCheapest: o.total - cheapest.total, isCheapest: o === cheapest })),
+    cheapest,
+    people: n,
+  };
+}
+
+/**
+ * Consumo real entre abastecimentos: entre dois registros de tanque cheio,
+ * km rodados ÷ litros colocados depois do primeiro tanque cheio até o
+ * segundo (incluindo abastecimentos parciais no meio).
+ * Retorna Map id do registro -> { km, liters, kmPerLiter, fromId }.
+ */
+function refuelConsumption(refuels) {
+  const sorted = [...refuels].sort((a, b) => a.odometer - b.odometer);
+  const result = new Map();
+  let lastFull = null, litersSinceFull = 0;
+  for (const r of sorted) {
+    if (lastFull) litersSinceFull += r.liters;
+    if (r.fullTank) {
+      if (lastFull && r.odometer > lastFull.odometer && litersSinceFull > 0) {
+        const km = r.odometer - lastFull.odometer;
+        result.set(r.id, { km, liters: litersSinceFull, kmPerLiter: km / litersSinceFull, fromId: lastFull.id });
+      }
+      lastFull = r;
+      litersSinceFull = 0;
+    }
+  }
+  return result;
 }
 
 /* Exporta as funções puras para teste em Node, sem afetar o navegador. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { calcConsumption, efficiencyRating, compareFuels, calcTripCost, toKm, toLiters };
+  module.exports = { calcConsumption, efficiencyRating, compareFuels, calcTripCost, planStops, compareTransport, refuelConsumption, toKm, toLiters };
 }
 
 /* ---------- Aplicação (só no navegador) ---------- */
@@ -206,29 +298,66 @@ if (typeof document !== 'undefined') {
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
 
-    /* ----- Custo de viagem ----- */
+    /* ----- Compartilhar no WhatsApp ----- */
+    function whatsappButton(text) {
+      return `<a class="btn whatsapp full" target="_blank" rel="noopener noreferrer"
+        href="https://wa.me/?text=${encodeURIComponent(text)}">💬 Compartilhar no WhatsApp</a>`;
+    }
+
+    /* ----- Custo de viagem (combustível + pedágios, carro x ônibus x avião) ----- */
     $('tripForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const dist = num('tripDistance'), cons = num('tripConsumption'), price = num('tripPrice');
+      const tollsOneWay = num('tripTolls') || 0;
+      const bus = num('busPrice') || 0, plane = num('planePrice') || 0;
       const people = Math.max(1, parseInt($('tripPeople').value, 10) || 1);
       if (!(dist > 0)) return showError('tripError', 'Informe a distância da viagem.');
       if (!(cons > 0)) return showError('tripError', 'Informe o consumo médio do carro (km/L).');
       if (!(price > 0)) return showError('tripError', 'Informe o preço do litro.');
+      if (tollsOneWay < 0 || bus < 0 || plane < 0) return showError('tripError', 'Pedágios e passagens não podem ser negativos.');
       showError('tripError', '');
 
-      const totalKm = $('roundTrip').checked ? dist * 2 : dist;
-      const r = calcTripCost(totalKm, cons, price, people);
-      const box = $('tripResult');
-      box.innerHTML = `<div class="result-hero">
-          <span class="result-label">Custo ${$('roundTrip').checked ? 'ida e volta' : 'da viagem'} (${fmtNum(totalKm, 0)} km)</span>
+      const round = $('roundTrip').checked;
+      const totalKm = round ? dist * 2 : dist;
+      const tolls = round ? tollsOneWay * 2 : tollsOneWay;
+      const r = calcTripCost(totalKm, cons, price, people, tolls);
+
+      let html = `<div class="result-hero">
+          <span class="result-label">Custo total ${round ? 'ida e volta' : 'da viagem'} (${fmtNum(totalKm, 0)} km)</span>
           <span class="result-big">${fmtBRL(r.cost)}</span>
         </div>
         <div class="result-grid">
-          <div class="result-item"><span>Combustível necessário</span><strong>${fmtNum(r.liters, 1)} L</strong></div>
+          <div class="result-item"><span>⛽ Combustível (${fmtNum(r.liters, 1)} L)</span><strong>${fmtBRL(r.fuelCost)}</strong></div>
+          ${tolls > 0 ? `<div class="result-item"><span>🛣️ Pedágios${round ? ' (ida e volta)' : ''}</span><strong>${fmtBRL(tolls)}</strong></div>` : ''}
           <div class="result-item"><span>Custo por km</span><strong>${fmtBRL(r.costPerKm)}</strong></div>
           ${people > 1 ? `<div class="result-item"><span>Por pessoa (${people})</span><strong>${fmtBRL(r.costPerPerson)}</strong></div>` : ''}
           <div class="result-item"><span>Tanques de 40 L</span><strong>${fmtNum(r.liters / 40, 1)}</strong></div>
         </div>`;
+
+      let compareText = '';
+      if (bus > 0 || plane > 0) {
+        const cmp = compareTransport(r.cost, bus, plane, people);
+        html += `<h3 class="compare-title">Carro, ônibus ou avião? <span class="optional">(total para ${people} ${people > 1 ? 'pessoas' : 'pessoa'})</span></h3>
+          <div class="compare-list">` + cmp.options.map((o) => `
+            <div class="compare-row${o.isCheapest ? ' winner' : ''}">
+              <span>${o.label}${o.isCheapest ? ' 🏆' : ''}</span>
+              <strong>${fmtBRL(o.total)}</strong>
+              <small>${o.isCheapest ? 'mais barato' : '+' + fmtBRL(o.diffFromCheapest)}</small>
+            </div>`).join('') + `</div>
+          <p class="hint">Passagens são por pessoa; o carro é o custo total (combustível${tolls > 0 ? ' + pedágios' : ''}) dividido entre todos. Não inclui hospedagem, alimentação nem desgaste do carro.</p>`;
+        compareText = '\n' + cmp.options.map((o) => `${o.label}: ${fmtBRL(o.total)}`).join(' · ');
+      }
+
+      const share = `🗺️ Custo da viagem (${fmtNum(totalKm, 0)} km${round ? ', ida e volta' : ''})\n` +
+        `⛽ Combustível: ${fmtNum(r.liters, 1)} L = ${fmtBRL(r.fuelCost)}` +
+        (tolls > 0 ? `\n🛣️ Pedágios: ${fmtBRL(tolls)}` : '') +
+        `\n💰 Total: ${fmtBRL(r.cost)}` +
+        (people > 1 ? ` (${fmtBRL(r.costPerPerson)} por pessoa, ${people} pessoas)` : '') +
+        compareText + `\nCalculado no ConsumoCombustível`;
+      html += whatsappButton(share);
+
+      const box = $('tripResult');
+      box.innerHTML = html;
       box.classList.remove('hidden');
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
@@ -350,6 +479,220 @@ if (typeof document !== 'undefined') {
       $('totalCost').textContent = totalCost > 0 ? fmtBRL(totalCost) : '—';
       $('avgCostPerKm').textContent = costKm > 0 ? fmtBRL(totalCost / costKm) : '—';
     }
+
+    /* ----- Planejador de paradas ----- */
+    $('stopsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const dist = num('stopsDistance'), cons = num('stopsConsumption');
+      const tank = num('tankSize'), level = num('stopsLevel') || 0;
+      const price = num('stopsPrice') || 0;
+      if (!(dist > 0)) return showError('stopsError', 'Informe a distância total da viagem.');
+      if (!(cons > 0)) return showError('stopsError', 'Informe o consumo médio do carro (km/L).');
+      if (!(tank > 0)) return showError('stopsError', 'Informe a capacidade do tanque (litros).');
+      if (!(level >= 0 && level <= 100)) return showError('stopsError', 'O nível do tanque vai de 0 a 100%.');
+      if (price < 0) return showError('stopsError', 'O preço do litro não pode ser negativo.');
+      showError('stopsError', '');
+
+      const r = planStops(dist, cons, tank, level, price);
+      const stopsText = r.stops === 0 ? 'Nenhuma parada! 🎉'
+        : r.stops === 1 ? '1 parada' : `${r.stops} paradas`;
+      let html = `<div class="result-hero">
+          <span class="result-label">Você vai precisar de</span>
+          <span class="result-big">${stopsText}</span>
+          <span class="badge good">reserva de segurança de ${fmtNum(r.reserveLiters, 1)} L já contada</span>
+        </div>
+        <div class="result-grid">
+          <div class="result-item"><span>Autonomia útil (tanque cheio)</span><strong>${fmtNum(r.autonomyKm, 0)} km</strong></div>
+          <div class="result-item"><span>Com o nível atual você roda</span><strong>${fmtNum(r.firstLegKm, 0)} km</strong></div>
+          ${r.stops ? `<div class="result-item"><span>Parar a cada</span><strong>~${fmtNum(r.intervalKm, 0)} km</strong></div>` : ''}
+          <div class="result-item"><span>Combustível total da viagem</span><strong>${fmtNum(r.totalLiters, 1)} L</strong></div>
+          ${r.totalCost !== null ? `<div class="result-item"><span>Custo estimado</span><strong>${fmtBRL(r.totalCost)}</strong></div>` : ''}
+        </div>`;
+      if (r.stops) {
+        html += `<ol class="stops-list">` + r.stopMarksKm.map((mark, i) => `
+          <li><strong>Parada ${i + 1}</strong> por volta do <strong>km ${fmtNum(mark, 0)}</strong>
+            <span>— encha o tanque (o trecho seguinte consome ~${fmtNum(r.litersPerStop[i], 1)} L)</span></li>`).join('') +
+          `</ol><p class="hint">Marcas aproximadas: ajuste para postos reais da rota, sem deixar passar muito do km indicado.</p>`;
+      } else {
+        html += `<p class="hint">Seu tanque atual dá conta dos ${fmtNum(dist, 0)} km sem encostar na reserva. Boa viagem! 🚗</p>`;
+      }
+      const share = `🛑 Plano de paradas (${fmtNum(dist, 0)} km)\n` +
+        `Autonomia útil: ${fmtNum(r.autonomyKm, 0)} km · Paradas: ${r.stops}` +
+        (r.stops ? ` (por volta dos km ${r.stopMarksKm.map((m) => fmtNum(m, 0)).join(', ')})` : '') +
+        `\n⛽ Combustível total: ${fmtNum(r.totalLiters, 1)} L` +
+        (r.totalCost !== null ? ` ≈ ${fmtBRL(r.totalCost)}` : '') +
+        `\nCalculado no ConsumoCombustível`;
+      html += whatsappButton(share);
+      const box = $('stopsResult');
+      box.innerHTML = html;
+      box.classList.remove('hidden');
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    /* ----- Veículos salvos ----- */
+    const vehicles = {
+      list: [],
+      load() { try { this.list = JSON.parse(localStorage.getItem('vehicles') || '[]'); } catch { this.list = []; } },
+      save() { localStorage.setItem('vehicles', JSON.stringify(this.list)); renderVehicles(); },
+    };
+    vehicles.load();
+
+    function renderVehicles() {
+      document.querySelectorAll('.vehicle-picker').forEach((picker) =>
+        picker.classList.toggle('hidden', !vehicles.list.length));
+      document.querySelectorAll('.vehicle-select').forEach((sel) => {
+        const current = sel.value;
+        sel.innerHTML = '<option value="">— escolher veículo —</option>' + vehicles.list.map((v) =>
+          `<option value="${v.id}">${escapeHtml(v.name)} (${fmtNum(v.kmPerLiter, 1)} km/L)</option>`).join('');
+        sel.value = current;
+      });
+      document.querySelectorAll('.vehicle-list').forEach((ul) => {
+        ul.innerHTML = vehicles.list.length
+          ? vehicles.list.map((v) => `<li><span>🚗 ${escapeHtml(v.name)} — ${fmtNum(v.kmPerLiter, 1)} km/L</span>
+              <button type="button" class="icon-btn" data-remove-vehicle="${v.id}" title="Remover veículo" aria-label="Remover ${escapeHtml(v.name)}">🗑️</button></li>`).join('')
+          : '<li class="muted-item">Nenhum veículo salvo ainda.</li>';
+      });
+    }
+    document.querySelectorAll('.vehicle-select').forEach((sel) =>
+      sel.addEventListener('change', () => {
+        const v = vehicles.list.find((x) => x.id === sel.value);
+        if (v) $(sel.dataset.target).value = String(v.kmPerLiter).replace('.', ',');
+      }));
+    document.querySelectorAll('.vehicle-form').forEach((form) =>
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = form.querySelector('.vehicle-name').value.trim();
+        const cons = parseFloat(form.querySelector('.vehicle-consumption').value.replace(',', '.'));
+        const err = form.querySelector('.vehicle-error');
+        const fail = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
+        if (!name) return fail('Dê um nome ao veículo (ex.: Onix 1.0).');
+        if (!(cons > 0)) return fail('Informe o consumo médio em km/L.');
+        err.classList.add('hidden');
+        vehicles.list.push({ id: Date.now().toString(), name, kmPerLiter: cons });
+        vehicles.save();
+        form.reset();
+      }));
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-vehicle]');
+      if (btn && confirm('Remover este veículo salvo?')) {
+        vehicles.list = vehicles.list.filter((v) => v.id !== btn.dataset.removeVehicle);
+        vehicles.save();
+      }
+    });
+    renderVehicles();
+
+    /* ----- Abastecimentos por odômetro ----- */
+    const refuels = {
+      list: [],
+      load() {
+        try {
+          this.list = JSON.parse(localStorage.getItem('refuels') || '[]')
+            .map((r) => ({ ...r, date: new Date(r.date) }));
+        } catch { this.list = []; }
+      },
+      save() { localStorage.setItem('refuels', JSON.stringify(this.list)); renderRefuels(); },
+    };
+    refuels.load();
+
+    function renderRefuels() {
+      const box = $('refuelsList');
+      if (!refuels.list.length) {
+        box.innerHTML = `<div class="empty"><p>⛽ Nenhum abastecimento registrado.</p>
+          <p>Registre o primeiro tanque cheio e, no próximo, o consumo real aparece aqui.</p></div>`;
+        return;
+      }
+      const consumption = refuelConsumption(refuels.list);
+      const sorted = [...refuels.list].sort((a, b) => b.odometer - a.odometer);
+      box.innerHTML = sorted.map((r) => {
+        const c = consumption.get(r.id);
+        return `<article class="trip-card">
+          <header>
+            <span class="trip-date">${fmtDate(r.date)}</span>
+            ${r.fullTank ? '<span class="badge good">tanque cheio</span>' : '<span class="badge">parcial</span>'}
+            <button class="icon-btn" data-delete-refuel="${r.id}" title="Excluir abastecimento" aria-label="Excluir abastecimento">🗑️</button>
+          </header>
+          ${r.vehicleName ? `<p class="trip-vehicle">🚗 ${escapeHtml(r.vehicleName)}</p>` : ''}
+          <div class="trip-numbers">
+            <div><span>Odômetro</span><strong>${fmtNum(r.odometer, 0)} km</strong></div>
+            <div><span>Abasteceu</span><strong>${fmtNum(r.liters, 1)} L</strong></div>
+            ${r.price ? `<div><span>Pagou</span><strong>${fmtBRL(r.liters * r.price)}</strong></div>` : ''}
+            ${c ? `<div><span>Consumo real</span><strong>${fmtNum(c.kmPerLiter, 1)} km/L</strong></div>` : ''}
+          </div>
+          ${c ? `<p class="trip-notes">${fmtNum(c.km, 0)} km rodados com ${fmtNum(c.liters, 1)} L desde o último tanque cheio.</p>
+            <button class="btn small" data-save-refuel="${r.id}" ${r.savedTripId ? 'disabled' : ''}>
+              ${r.savedTripId ? '✓ Salvo no histórico' : 'Salvar consumo no histórico'}</button>` : ''}
+        </article>`;
+      }).join('');
+      box.querySelectorAll('[data-delete-refuel]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          if (confirm('Excluir este abastecimento?')) {
+            refuels.list = refuels.list.filter((r) => r.id !== btn.dataset.deleteRefuel);
+            refuels.save();
+          }
+        }));
+      box.querySelectorAll('[data-save-refuel]').forEach((btn) =>
+        btn.addEventListener('click', () => {
+          const r = refuels.list.find((x) => x.id === btn.dataset.saveRefuel);
+          const c = refuelConsumption(refuels.list).get(r.id);
+          if (!r || !c || r.savedTripId) return;
+          const tripId = Date.now().toString();
+          store.add({
+            id: tripId, date: r.date, distance: c.km, fuel: c.liters,
+            distanceUnit: 'km', fuelUnit: 'liters',
+            fuelPrice: r.price || undefined,
+            vehicleName: r.vehicleName || undefined,
+            notes: 'Consumo medido por odômetro (tanque a tanque).',
+          });
+          r.savedTripId = tripId;
+          refuels.save();
+        }));
+    }
+
+    $('refuelForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const odometer = num('refuelOdometer'), liters = num('refuelLiters');
+      const price = num('refuelPrice') || 0;
+      if (!(odometer > 0)) return showError('refuelError', 'Informe o odômetro atual (km).');
+      if (!(liters > 0)) return showError('refuelError', 'Informe quantos litros abasteceu.');
+      if (price < 0) return showError('refuelError', 'O preço do litro não pode ser negativo.');
+      const maxOdo = Math.max(0, ...refuels.list.map((r) => r.odometer));
+      if (odometer < maxOdo) return showError('refuelError',
+        `Esse odômetro (${fmtNum(odometer, 0)} km) é menor que o último registrado (${fmtNum(maxOdo, 0)} km). Confira o número.`);
+      showError('refuelError', '');
+      refuels.list.push({
+        id: Date.now().toString(), date: new Date(), odometer, liters,
+        price: price || undefined,
+        fullTank: $('refuelFull').checked,
+        vehicleName: $('refuelVehicle').value.trim() || undefined,
+      });
+      refuels.save();
+      $('refuelLiters').value = '';
+      $('refuelOdometer').value = '';
+      $('refuelsList').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    renderRefuels();
+
+    /* ----- PWA: service worker + botão instalar ----- */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () =>
+        navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+    let installPrompt = null;
+    const installBtn = $('installBtn');
+    const alreadyInstalled = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installPrompt = e;
+      if (!alreadyInstalled) installBtn.classList.remove('hidden');
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice.catch(() => {});
+      installPrompt = null;
+      installBtn.classList.add('hidden');
+    });
+    window.addEventListener('appinstalled', () => installBtn.classList.add('hidden'));
 
     renderHistory();
     renderStats();
