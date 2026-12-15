@@ -271,3 +271,8 @@ details.tips strong { color: var(--text); }
 .logo { flex-wrap: wrap; }
 .logo > div { min-width: 0; flex: 1 1 200px; }
 .install-btn { margin-left: auto; }
+/* Contraste do título sobre o brilho verde do fundo */
+body { background: radial-gradient(700px 340px at 90% -12%, rgba(34,197,94,.08), transparent 60%), radial-gradient(600px 320px at -10% 0%, rgba(245,158,11,.07), transparent 55%), var(--bg); }
+h1 { color: #f4f8ff; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
+h1 span { color: var(--amber); }
+.subtitle { color: #b7c6dc; }

@@ -3,12 +3,12 @@
    aumente o número da versão do cache para forçar a atualização. */
 'use strict';
 
-const CACHE = 'consumocombustivel-v4';
+const CACHE = 'consumocombustivel-v6';
 const FILES = [
   './',
   './index.html',
-  './style.css?v=4',
-  './script.js?v=4',
+  './style.css?v=6',
+  './script.js?v=6',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',
