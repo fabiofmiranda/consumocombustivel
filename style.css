@@ -196,3 +196,30 @@ textarea { resize: vertical; }
   .button-group { flex-direction: column; }
   .header { padding-top: 1.4rem; }
 }
+
+/* ===== Ajustes responsivos (celular) ===== */
+html, body { overflow-x: hidden; max-width: 100%; }
+img, svg { max-width: 100%; }
+input, select, textarea { font-size: 16px; } /* evita zoom automático no iPhone */
+@media (max-width: 640px) {
+  .container { width: calc(100% - 1.5rem); }
+  .header { padding: 1.25rem 0 1rem; }
+  .logo { gap: .7rem; }
+  .logo-badge { width: 46px; height: 46px; border-radius: 13px; }
+  h1 { font-size: 1.45rem; }
+  .subtitle { font-size: .88rem; }
+  .tabs { flex-wrap: wrap; border-radius: 18px; overflow: visible; }
+  .tab { flex: 1 1 30%; padding: .6rem .4rem; font-size: .85rem; text-align: center; }
+  .card { padding: 1.1rem; border-radius: 14px; }
+  .result-grid { grid-template-columns: repeat(2, 1fr); }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .trip-numbers { grid-template-columns: repeat(2, 1fr); }
+  .stat-card p { font-size: 1.2rem; }
+  .header-actions { flex-wrap: wrap; }
+  .btn { padding: .8rem 1rem; }
+}
+@media (max-width: 380px) {
+  .tab { flex-basis: 45%; }
+  .result-grid, .stats-grid, .trip-numbers { grid-template-columns: 1fr 1fr; gap: .55rem; }
+  .result-item, .stat-card { padding: .7rem .5rem; }
+}
